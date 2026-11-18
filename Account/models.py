@@ -42,6 +42,8 @@ class CustomUser(AbstractUser):
 # Caregiver profile (status tracking + hourly rate)
 # ──────────────────────────────────────────────────────────────
 class CaregiverProfile(models.Model):
+    # One-time fee required before a caregiver can be offered platform shifts.
+    SHIFT_ACCESS_FEE = 9.99  # CAD
     STATUS_PENDING  = 'pending_admin_review'
     STATUS_ACTIVE   = 'active'
     STATUS_INACTIVE = 'inactive'
@@ -144,6 +146,14 @@ class CaregiverProfile(models.Model):
         default=False,
         help_text='Set to True permanently when caregiver dismisses the activation modal',
     )
+    shift_access_paid_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text='When the caregiver completed the one-time Shift Access fee',
+    )
+    shift_access_payment_reference = models.CharField(
+        max_length=200, blank=True,
+        help_text='Stripe Checkout reference for the Shift Access fee',
+    )
     # ── Admin moderation fields ───────────────────────────────
     account_status    = models.CharField(
         max_length=20,
@@ -174,6 +184,11 @@ class CaregiverProfile(models.Model):
     @property
     def is_moderation_restricted(self):
         return self.account_status in (self.ACCOUNT_SUSPENDED, self.ACCOUNT_DEACTIVATED)
+
+    @property
+    def has_shift_access(self):
+        """True only after Stripe confirms the one-time caregiver access fee."""
+        return bool(self.shift_access_paid_at)
 
     @property
     def skills_list(self):

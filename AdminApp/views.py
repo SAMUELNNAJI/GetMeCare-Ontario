@@ -1709,6 +1709,11 @@ def program_shift(request):
             messages.error(request, 'Selected employer or caregiver was not found.')
             return redirect('AdminApp:program_shift')
 
+        caregiver_profile, _ = CaregiverProfile.objects.get_or_create(user=caregiver)
+        if not caregiver_profile.has_shift_access:
+            messages.error(request, 'This caregiver has not completed the $9.99 Shift Access payment and cannot receive shifts yet.')
+            return redirect('AdminApp:program_shift')
+
         try:
             duration_val = Decimal(duration_hours) if duration_hours else Decimal('4.0')
             rate_val = Decimal(hourly_rate)
@@ -1786,6 +1791,7 @@ def program_shift(request):
     caregivers = CaregiverProfile.objects.filter(
         status=CaregiverProfile.STATUS_ACTIVE,
         account_status=CaregiverProfile.ACCOUNT_ACTIVE,
+        shift_access_paid_at__isnull=False,
     ).select_related('user').order_by('user__first_name')
 
     recent_shifts = Shift.objects.select_related('employer', 'caregiver').order_by('-created_at')[:10]

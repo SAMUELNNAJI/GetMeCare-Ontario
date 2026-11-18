@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Activate Shift Access — GetMeCare Ontario{% endblock %}
+{% block content %}
+<main style="max-width:640px;margin:64px auto;padding:0 20px">
+  <section style="background:#fff;border:1px solid #d9e8e1;border-radius:18px;padding:36px;box-shadow:0 12px 36px rgba(16,74,53,.10);text-align:center">
+    <div style="width:58px;height:58px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:#e7f6ef;color:#087443;font-size:1.55rem"><i class="fas fa-calendar-check"></i></div>
+    <h1 style="margin:0 0 10px;color:#173b2c">Activate your Shift Access</h1>
+    <p style="color:#52635b;line-height:1.6;margin:0 auto 22px;max-width:500px">Complete a one-time <strong>${{ shift_access_fee }} CAD</strong> activation to become eligible to receive GetMeCare shifts. Your profile and credentials still need admin approval before you are matched.</p>
+    <div style="background:#f3faf6;border-radius:12px;padding:14px 18px;margin:0 0 24px;text-align:left;color:#315346;font-size:.92rem;line-height:1.7">
+      <div><i class="fas fa-check-circle" style="color:#0b8d54"></i> One-time payment — no recurring subscription</div>
+      <div><i class="fas fa-lock" style="color:#0b8d54"></i> Card details are entered only on Stripe’s secure checkout</div>
+      <div><i class="fas fa-user-shield" style="color:#0b8d54"></i> Shift access is enabled only after payment is verified</div>
+    </div>
+    <form method="post" action="{% url 'CareGiverAcc:stripe_shift_access_checkout' %}">
+      {% csrf_token %}
+      <button type="submit" style="width:100%;border:0;border-radius:10px;background:#087f4c;color:#fff;padding:14px 18px;font-size:1rem;font-weight:700;cursor:pointer"><i class="fas fa-lock"></i> Pay ${{ shift_access_fee }} CAD securely with Stripe</button>
+    </form>
+    <p style="font-size:.8rem;color:#718078;margin:16px 0 0">You can return to this page at any time from your account.</p>
+  </section>
+</main>
+{% endblock %}

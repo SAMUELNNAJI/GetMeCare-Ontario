@@ -1371,6 +1371,18 @@ def stripe_webhook(request):
         _complete_booking(employer, shift, reference)
         logger.info('Stripe webhook: booking payment recorded for shift %s', shift_id)
 
+    # ── Caregiver Shift Access fee ───────────────────────────────────────────
+    elif payment_type == 'caregiver_shift_access' and user_id:
+        from Account.models import CustomUser
+        from CareGiverAcc.views import _complete_shift_access
+        try:
+            caregiver = CustomUser.objects.get(pk=user_id, role=CustomUser.CAREGIVER)
+        except CustomUser.DoesNotExist:
+            logger.error('Stripe webhook: caregiver user_id=%s not found', user_id)
+            return HttpResponse(status=200)
+        _complete_shift_access(caregiver, reference)
+        logger.info('Stripe webhook: Shift Access recorded for caregiver %s', user_id)
+
     else:
         logger.warning(
             'Stripe webhook: unrecognised payment_type=%s user_id=%s shift_id=%s',

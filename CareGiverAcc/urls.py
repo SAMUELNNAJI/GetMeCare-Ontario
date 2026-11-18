@@ -4,6 +4,9 @@ from . import views
 app_name = 'CareGiverAcc'
 
 urlpatterns = [
+    path('caregiver-acc/activate/',          views.activate_shift_access, name='activate_shift_access'),
+    path('caregiver-acc/stripe/checkout/',   views.stripe_shift_access_checkout, name='stripe_shift_access_checkout'),
+    path('caregiver-acc/stripe/callback/',   views.stripe_shift_access_callback, name='stripe_shift_access_callback'),
     path('caregiver-acc/',             views.dashboard,   name='dashboard'),
     path('caregiver-acc/schedule/',    views.my_schedule, name='my_schedule'),
     path('caregiver-acc/earnings/',    views.earnings,    name='earnings'),

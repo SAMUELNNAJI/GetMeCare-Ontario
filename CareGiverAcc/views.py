@@ -1,5 +1,6 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db.models import Sum, Q
@@ -8,6 +9,7 @@ from django.utils import timezone
 
 from Account.models import CaregiverProfile, CaregiverDocument, Shift, ShiftLog, JobPosting
 from GETMECARE.whatsapp import whatsapp_digits, whatsapp_link
+from EmployerApp import stripe_payments
 
 
 def caregiver_required(view_func):
@@ -45,6 +47,96 @@ def caregiver_moderation_check(view_func):
         return view_func(request, *args, **kwargs)
     wrapper.__name__ = view_func.__name__
     return wrapper
+
+
+def caregiver_shift_access_required(view_func):
+    """Keep unpaid caregivers out of shift-facing pages until Stripe confirms payment."""
+    @caregiver_required
+    def wrapper(request, *args, **kwargs):
+        profile, _ = CaregiverProfile.objects.get_or_create(user=request.user)
+        if not profile.has_shift_access:
+            messages.info(request, 'Complete your $9.99 Shift Access payment to start receiving shifts.')
+            return redirect('CareGiverAcc:activate_shift_access')
+        return view_func(request, *args, **kwargs)
+    wrapper.__name__ = view_func.__name__
+    return wrapper
+
+
+@caregiver_required
+def activate_shift_access(request):
+    """Present the one-time caregiver fee immediately after registration."""
+    profile, _ = CaregiverProfile.objects.get_or_create(user=request.user)
+    if profile.has_shift_access:
+        return redirect('CareGiverAcc:dashboard')
+    return render(request, 'CareGiverAcc/activate-shift-access.html', {
+        'shift_access_fee': CaregiverProfile.SHIFT_ACCESS_FEE,
+    })
+
+
+def _complete_shift_access(caregiver, reference):
+    """Idempotently record a verified caregiver access payment."""
+    profile, _ = CaregiverProfile.objects.get_or_create(user=caregiver)
+    if profile.has_shift_access:
+        return
+    profile.shift_access_paid_at = timezone.now()
+    profile.shift_access_payment_reference = reference
+    profile.save(update_fields=['shift_access_paid_at', 'shift_access_payment_reference'])
+
+
+@caregiver_required
+def stripe_shift_access_checkout(request):
+    if request.method != 'POST':
+        return redirect('CareGiverAcc:activate_shift_access')
+    profile, _ = CaregiverProfile.objects.get_or_create(user=request.user)
+    if profile.has_shift_access:
+        return redirect('CareGiverAcc:dashboard')
+    reference = stripe_payments.generate_reference('CG-ACCESS')
+    try:
+        session = stripe_payments.create_checkout_session(
+            amount=CaregiverProfile.SHIFT_ACCESS_FEE,
+            customer_name=request.user.get_full_name() or request.user.get_username(),
+            customer_email=request.user.email,
+            reference=reference,
+            success_url=request.build_absolute_uri(reverse('CareGiverAcc:stripe_shift_access_callback')) + '?session_id={CHECKOUT_SESSION_ID}',
+            cancel_url=request.build_absolute_uri(reverse('CareGiverAcc:activate_shift_access')),
+            metadata={'payment_type': 'caregiver_shift_access', 'user_id': str(request.user.pk)},
+            description='GetMeCare — one-time Shift Access fee',
+        )
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception('Stripe Shift Access checkout failed for user %s', request.user.pk)
+        messages.error(request, 'We could not open the secure payment page. Please try again.')
+        return redirect('CareGiverAcc:activate_shift_access')
+    request.session['stripe_shift_access_ref'] = reference
+    return redirect(session.url, status=303)
+
+
+@caregiver_required
+def stripe_shift_access_callback(request):
+    session_id = request.GET.get('session_id', '')
+    if not session_id:
+        messages.error(request, 'Payment reference not found. Please try again.')
+        return redirect('CareGiverAcc:activate_shift_access')
+    try:
+        result = stripe_payments.verify_payment(session_id)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception('Stripe Shift Access verification failed: %s', session_id)
+        messages.error(request, 'We could not verify your payment. Please contact support.')
+        return redirect('CareGiverAcc:activate_shift_access')
+    if (
+        result['status'] != 'success'
+        or result['currency'] != 'CAD'
+        or Decimal(str(result['amount'])) != Decimal(str(CaregiverProfile.SHIFT_ACCESS_FEE))
+        or result['metadata'].get('payment_type') != 'caregiver_shift_access'
+        or result['metadata'].get('user_id') != str(request.user.pk)
+    ):
+        messages.error(request, 'This payment could not be verified for your account.')
+        return redirect('CareGiverAcc:activate_shift_access')
+    _complete_shift_access(request.user, result['reference'] or session_id)
+    request.session.pop('stripe_shift_access_ref', None)
+    messages.success(request, 'Payment confirmed — your Shift Access is active. Complete your profile and documents so our team can approve you for shifts.')
+    return redirect('CareGiverAcc:dashboard')
 
 
 def _sidebar_context(user):
@@ -98,7 +190,7 @@ def _sidebar_context(user):
     }
 
 
-@caregiver_required
+@caregiver_shift_access_required
 def dashboard(request):
     import json
     from datetime import timedelta, datetime as dt
@@ -275,7 +367,7 @@ def dashboard(request):
     return render(request, 'CareGiverAcc/dashboard.html', ctx)
 
 
-@caregiver_required
+@caregiver_shift_access_required
 @caregiver_moderation_check
 def my_schedule(request):
     from django.core.paginator import Paginator
@@ -367,7 +459,7 @@ def my_schedule(request):
     return render(request, 'CareGiverAcc/my-schedule.html', ctx)
 
 
-@caregiver_required
+@caregiver_shift_access_required
 @caregiver_moderation_check
 def earnings(request):
     logs = ShiftLog.objects.filter(

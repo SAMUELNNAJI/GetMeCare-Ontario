@@ -181,6 +181,11 @@ def signup(request):
                 send_welcome_email(user)
             except Exception:
                 logger.exception('Welcome email failed for user %s', user.pk)
+            # Caregivers complete the one-time Shift Access payment before
+            # entering the shift dashboard.  Stripe verifies the payment on
+            # the server before access is enabled.
+            if user.is_caregiver:
+                return redirect('CareGiverAcc:activate_shift_access')
             return redirect_for_user(user)
         challenge = _new_signup_math_challenge(request)
         return render(request, 'Account/signup.html', {
