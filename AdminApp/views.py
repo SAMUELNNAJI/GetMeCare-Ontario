@@ -865,7 +865,7 @@ def serve_document(request, doc_id):
 
 @admin_required
 def employer_payments(request):
-    """Admin view — all employer payments (activation fees + shift bookings)."""
+    """Admin view — employer payments and caregiver Shift Access registrations."""
     from decimal import Decimal as D
 
     # Mark all unseen payments as seen now that the admin is viewing this page
@@ -877,10 +877,16 @@ def employer_payments(request):
         'employer', 'shift', 'shift__caregiver'
     ).order_by('-paid_at')
 
+    caregiver_registrations = CaregiverProfile.objects.filter(
+        shift_access_paid_at__isnull=False
+    ).select_related('user').order_by('-shift_access_paid_at')
+
     if tab == 'activation':
         display_payments = all_payments.filter(payment_type=EmployerPayment.TYPE_ACTIVATION)
     elif tab == 'booking':
         display_payments = all_payments.filter(payment_type=EmployerPayment.TYPE_BOOKING)
+    elif tab == 'caregiver':
+        display_payments = all_payments.none()
     else:
         display_payments = all_payments
 
@@ -895,7 +901,8 @@ def employer_payments(request):
 
     sum_activation = sum(p.amount for p in total_activation) or D('0')
     sum_booking    = sum(p.amount for p in total_booking)    or D('0')
-    sum_total      = sum_activation + sum_booking
+    sum_caregiver = D(str(CaregiverProfile.SHIFT_ACCESS_FEE)) * caregiver_registrations.count()
+    sum_total      = sum_activation + sum_booking + sum_caregiver
 
     active_employers = EmployerProfile.objects.filter(is_active=True).count()
 
@@ -905,8 +912,10 @@ def employer_payments(request):
         'display_payments': display_payments,
         'sum_activation':   sum_activation,
         'sum_booking':      sum_booking,
+        'sum_caregiver':    sum_caregiver,
         'sum_total':        sum_total,
         'active_employers': active_employers,
+        'caregiver_registrations': caregiver_registrations,
     })
     return render(request, 'AdminApp/employer-payments.html', ctx)
 
@@ -1178,6 +1187,24 @@ def suspend_employer(request, profile_id):
 
 
 @admin_required
+def delete_employer(request, profile_id):
+    if request.method != 'POST' or request.POST.get('confirm_delete') != 'PERMANENTLY_DELETE':
+        messages.error(request, 'Permanent deletion was not confirmed.')
+        return redirect('AdminApp:manage_employers')
+
+    profile = get_object_or_404(EmployerProfile, pk=profile_id)
+    user = profile.user
+    if user.is_staff or user.is_superuser:
+        messages.error(request, 'Staff and administrator accounts cannot be deleted from this page.')
+        return redirect('AdminApp:manage_employers')
+
+    name = user.get_full_name() or user.username
+    user.delete()
+    messages.success(request, f'{name} and their employer profile were permanently deleted.')
+    return redirect('AdminApp:manage_employers')
+
+
+@admin_required
 def deactivate_employer(request, profile_id):
     """Deactivate an employer account with a mandatory reason."""
     if request.method != 'POST':
@@ -1278,6 +1305,24 @@ def suspend_caregiver(request, profile_id):
         request,
         f'{profile.user.get_full_name()} has been suspended. They have been notified by email.'
     )
+    return redirect('AdminApp:manage_caregivers')
+
+
+@admin_required
+def delete_caregiver(request, profile_id):
+    if request.method != 'POST' or request.POST.get('confirm_delete') != 'PERMANENTLY_DELETE':
+        messages.error(request, 'Permanent deletion was not confirmed.')
+        return redirect('AdminApp:manage_caregivers')
+
+    profile = get_object_or_404(CaregiverProfile, pk=profile_id)
+    user = profile.user
+    if user.is_staff or user.is_superuser:
+        messages.error(request, 'Staff and administrator accounts cannot be deleted from this page.')
+        return redirect('AdminApp:manage_caregivers')
+
+    name = user.get_full_name() or user.username
+    user.delete()
+    messages.success(request, f'{name} and their caregiver profile were permanently deleted.')
     return redirect('AdminApp:manage_caregivers')
 
 

@@ -2,6 +2,7 @@ from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import UserCreationForm, PasswordChangeForm as DjangoPasswordChangeForm
 from django.db.models import Q
+from .phone_utils import normalize_phone
 
 from .models import (
     CustomUser,
@@ -38,7 +39,11 @@ class SignupForm(UserCreationForm):
     phone = forms.CharField(
         max_length=20,
         required=True,
-        widget=forms.TextInput(attrs={'placeholder': '+1 (416) 000-0000'}),
+        widget=forms.TextInput(attrs={
+            'placeholder': '+1 (416) 000-0000',
+            'inputmode': 'tel',
+            'type': 'tel',
+        }),
     )
     role = forms.ChoiceField(
         choices=ROLE_CHOICES,
@@ -79,6 +84,12 @@ class SignupForm(UserCreationForm):
         if role not in allowed:
             raise forms.ValidationError('Invalid role selected.')
         return role
+
+    def clean_phone(self):
+        try:
+            return normalize_phone(self.cleaned_data['phone'])
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc))
 
     def save(self, commit=True):
         user = super().save(commit=False)
@@ -224,12 +235,25 @@ class EditUserForm(forms.ModelForm):
     phone = forms.CharField(
         max_length=20,
         required=False,
-        widget=forms.TextInput(attrs={'placeholder': '+1 (416) 000-0000'}),
+        widget=forms.TextInput(attrs={
+            'placeholder': '+1 (416) 000-0000',
+            'inputmode': 'tel',
+            'type': 'tel',
+        }),
     )
 
     class Meta:
         model = CustomUser
         fields = ('first_name', 'last_name', 'phone')
+
+    def clean_phone(self):
+        phone = self.cleaned_data.get('phone', '')
+        if not phone:
+            return phone
+        try:
+            return normalize_phone(phone)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc))
 
 
 class EditCaregiverProfileForm(forms.ModelForm):
@@ -414,7 +438,15 @@ class UnifiedEmployerSignupForm(forms.Form):
     full_name = forms.CharField(max_length=150)
     email = forms.EmailField()
     password = forms.CharField(min_length=8, widget=forms.PasswordInput)
-    phone = forms.CharField(max_length=20, label='WhatsApp-enabled mobile number')
+    phone = forms.CharField(
+        max_length=20,
+        label='WhatsApp-enabled mobile number',
+        widget=forms.TextInput(attrs={
+            'placeholder': '+1 (416) 000-0000',
+            'inputmode': 'tel',
+            'type': 'tel',
+        }),
+    )
     city = forms.CharField(max_length=100)
     care_request = forms.CharField(widget=forms.Textarea, max_length=3000)
 
@@ -425,11 +457,10 @@ class UnifiedEmployerSignupForm(forms.Form):
         return email
 
     def clean_phone(self):
-        phone = self.cleaned_data['phone'].strip()
-        digits = ''.join(c for c in phone if c.isdigit())
-        if len(digits) < 10:
-            raise forms.ValidationError('Enter a valid WhatsApp-enabled mobile number, including country code.')
-        return phone
+        try:
+            return normalize_phone(self.cleaned_data['phone'])
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc))
 
 class JobPostingForm(forms.ModelForm):
     title = forms.CharField(

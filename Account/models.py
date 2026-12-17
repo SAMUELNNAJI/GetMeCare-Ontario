@@ -3,6 +3,7 @@ from django.contrib.auth.models import AbstractUser
 from django.utils import timezone
 from django.urls import reverse
 from django.core.validators import MinValueValidator, MaxValueValidator
+from .phone_utils import validate_phone
 
 
 class CustomUser(AbstractUser):
@@ -19,7 +20,7 @@ class CustomUser(AbstractUser):
         choices=ROLE_CHOICES,
         default=EMPLOYER,
     )
-    phone = models.CharField(max_length=20, blank=True)
+    phone = models.CharField(max_length=20, blank=True, validators=[validate_phone])
 
     def __str__(self):
         return f"{self.get_full_name() or self.username} ({self.get_role_display()})"

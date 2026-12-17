@@ -443,6 +443,10 @@
         <i class="fas fa-ban"></i> Deactivate
       </button>
       {% endif %}
+      <button type="button" class="cc-btn" style="background:#8f1d1d;color:#fff"
+        onclick="openDelete({{ p.pk }},'{{ p.user.get_full_name|default:p.user.username|escapejs }}')">
+        <i class="fas fa-trash-alt"></i> Permanently Delete
+      </button>
 
       {# Docs modal button #}
       <button type="button" class="cc-btn ccb-blue" onclick="openDocsModal('docsModal-{{ p.pk }}')">
@@ -589,6 +593,36 @@
   </div>
 </div>
 
+{# ══ Permanent delete warning 1 ══ #}
+<div class="mod-backdrop" id="deleteCaregiverWarning">
+  <div class="mod-box">
+    <div class="mod-icon mod-icon-d"><i class="fas fa-exclamation-triangle"></i></div>
+    <div class="mod-title">Permanently Delete Caregiver?</div>
+    <p class="mod-sub">This action cannot be undone. The account, profile, and related records for <strong id="deleteCaregiverWarningName"></strong> may be permanently removed.</p>
+    <div class="mod-actions">
+      <button type="button" class="mod-cancel" onclick="closeDeleteModals()">Cancel</button>
+      <button type="button" class="mod-ok-d" onclick="openCaregiverDeleteFinal()">Continue to final warning</button>
+    </div>
+  </div>
+</div>
+
+{# ══ Permanent delete warning 2 ══ #}
+<div class="mod-backdrop" id="deleteCaregiverFinal">
+  <div class="mod-box">
+    <div class="mod-icon mod-icon-d"><i class="fas fa-trash-alt"></i></div>
+    <div class="mod-title">Final Delete Confirmation</div>
+    <p class="mod-sub">This is the final warning. Confirm permanent deletion of <strong id="deleteCaregiverFinalName"></strong>.</p>
+    <form method="post" id="deleteCaregiverForm">
+      {% csrf_token %}
+      <input type="hidden" name="confirm_delete" value="PERMANENTLY_DELETE">
+      <div class="mod-actions">
+        <button type="button" class="mod-cancel" onclick="closeDeleteModals()">Cancel</button>
+        <button type="submit" class="mod-ok-d"><i class="fas fa-trash-alt"></i> Permanently Delete Account</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 {% endblock %}
 
 {% block extra_scripts %}
@@ -614,6 +648,28 @@
     document.getElementById(id).classList.remove('open');
     document.body.style.overflow='';
   }
+  var pendingCaregiverDeleteId=null;
+  var pendingCaregiverDeleteName='';
+  function openDelete(id,name){
+    pendingCaregiverDeleteId=id; pendingCaregiverDeleteName=name;
+    document.getElementById('deleteCaregiverWarningName').textContent=name;
+    document.getElementById('deleteCaregiverWarning').classList.add('open');
+    document.body.style.overflow='hidden';
+  }
+  function openCaregiverDeleteFinal(){
+    document.getElementById('deleteCaregiverWarning').classList.remove('open');
+    document.getElementById('deleteCaregiverFinalName').textContent=pendingCaregiverDeleteName;
+    document.getElementById('deleteCaregiverForm').action='/admin-panel/caregivers/'+pendingCaregiverDeleteId+'/delete/';
+    document.getElementById('deleteCaregiverFinal').classList.add('open');
+  }
+  function closeDeleteModals(){
+    document.getElementById('deleteCaregiverWarning').classList.remove('open');
+    document.getElementById('deleteCaregiverFinal').classList.remove('open');
+    document.body.style.overflow='';
+  }
+  window.openDelete=openDelete;
+  window.openCaregiverDeleteFinal=openCaregiverDeleteFinal;
+  window.closeDeleteModals=closeDeleteModals;
   ['cgSuspendModal','cgDeactModal'].forEach(function(id){
     var el=document.getElementById(id);
     if(el) el.addEventListener('click',function(e){if(e.target===el){el.classList.remove('open');document.body.style.overflow='';}});

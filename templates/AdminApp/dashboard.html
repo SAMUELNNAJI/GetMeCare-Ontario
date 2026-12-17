@@ -315,6 +315,13 @@ GetMeCare{% endblock %} {% block extra_head %}
       <div class="adm-quick-sub">View &amp; manage</div>
     </div>
   </a>
+  <a href="{% url 'AdminApp:employer_payments' %}?tab=caregiver" class="adm-quick-card">
+    <div class="adm-quick-icon si-orange"><i class="fas fa-user-nurse"></i></div>
+    <div>
+      <div class="adm-quick-label">Caregiver Payments</div>
+      <div class="adm-quick-sub">View registration records</div>
+    </div>
+  </a>
 </div>
 
 <!-- Activation Fee Toggle -->

@@ -692,21 +692,22 @@ def update_whatsapp(request):
         return redirect('CareGiverAcc:dashboard')
 
     raw = (request.POST.get('phone') or request.POST.get('whatsapp') or '').strip()
-    digits = _normalise_whatsapp(raw)
-
-    if not digits:
-        error = 'Please enter a valid phone number (at least 7 digits).'
+    from Account.phone_utils import normalize_phone
+    try:
+        phone = normalize_phone(raw)
+    except ValueError as exc:
+        error = str(exc)
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return JsonResponse({'ok': False, 'error': error}, status=400)
         messages.error(request, error)
         return redirect(request.META.get('HTTP_REFERER') or 'CareGiverAcc:dashboard')
 
-    request.user.phone = digits
+    request.user.phone = phone
     request.user.save(update_fields=['phone'])
 
-    wa_link = whatsapp_link(digits)
+    wa_link = whatsapp_link(phone)
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-        return JsonResponse({'ok': True, 'wa_link': wa_link, 'phone': digits})
+        return JsonResponse({'ok': True, 'wa_link': wa_link, 'phone': phone})
 
     messages.success(request, 'Your WhatsApp number has been updated.')
     return redirect(request.META.get('HTTP_REFERER') or 'CareGiverAcc:dashboard')
