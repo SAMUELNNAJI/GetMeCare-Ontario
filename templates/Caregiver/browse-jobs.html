@@ -61,6 +61,16 @@
 .jb-posted{font-size:.72rem;color:#aaa}
 .jb-apply-btn{display:inline-flex;align-items:center;gap:6px;background:#1b3a2d;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:.8rem;font-weight:600;text-decoration:none;cursor:pointer;font-family:inherit;transition:background .15s}
 .jb-apply-btn:hover{background:#142e21;color:#fff}
+.apply-auth-modal{display:none;position:fixed;inset:0;z-index:9999;background:rgba(10,25,18,.62);align-items:center;justify-content:center;padding:20px}
+.apply-auth-modal.open{display:flex}
+.apply-auth-modal-card{background:#fff;border-radius:16px;width:min(440px,100%);padding:28px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.25);position:relative}
+.apply-auth-modal-card h2{margin:8px 0 8px;color:#1a1a1a;font-size:1.35rem}
+.apply-auth-modal-card p{margin:0 0 20px;color:#666;font-size:.92rem;line-height:1.5}
+.apply-auth-modal-close{position:absolute;right:14px;top:10px;border:none;background:none;font-size:1.5rem;color:#777;cursor:pointer}
+.apply-auth-actions{display:flex;gap:10px;justify-content:center}
+.apply-auth-actions a{display:inline-flex;justify-content:center;align-items:center;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:700;font-size:.9rem}
+.apply-auth-signin{background:#1b3a2d;color:#fff!important}
+.apply-auth-signup{background:#f0a040;color:#fff!important}
 
 /* schedule badge colours */
 .sched-weekdays{background:#e8f0fe;color:#1a56c4}
@@ -213,7 +223,11 @@
 </div>
 <div class="jb-footer">
 <span class="jb-posted"><i class="far fa-clock"></i> Posted {{ job.created_at|timesince }} ago</span>
+{% if user.is_authenticated %}
 <a href="{% url 'chat_start' job.employer.id %}" class="jb-apply-btn"><i class="fas fa-paper-plane"></i> Apply</a>
+{% else %}
+<button type="button" class="jb-apply-btn apply-auth-trigger"><i class="fas fa-paper-plane"></i> Apply</button>
+{% endif %}
 </div>
 </div>
 {% empty %}
@@ -244,6 +258,18 @@
 </div>
 {% endif %}
 
+<div id="applyAuthModal" class="apply-auth-modal" role="dialog" aria-modal="true" aria-labelledby="applyAuthTitle">
+  <div class="apply-auth-modal-card">
+    <button type="button" class="apply-auth-modal-close" aria-label="Close">&times;</button>
+    <h2 id="applyAuthTitle">Sign in to apply</h2>
+    <p>Create an account or sign in to apply for this job.</p>
+    <div class="apply-auth-actions">
+      <a class="apply-auth-signin" href="{% url 'Account:login' %}?next={{ request.path|urlencode }}">Sign In</a>
+      <a class="apply-auth-signup" href="{% url 'Account:signup' %}?role=caregiver">Sign Up</a>
+    </div>
+  </div>
+</div>
+
 </main>
 </div>
 
@@ -257,6 +283,15 @@ if(rMin&&rMax){
 }
 const mfb=document.getElementById('mobileFilterBtn'),sb=document.getElementById('jobsSidebar');
 if(mfb&&sb){mfb.addEventListener('click',()=>sb.classList.toggle('mobile-open'));}
+const modal=document.getElementById('applyAuthModal');
+if(modal){
+  document.querySelectorAll('.apply-auth-trigger').forEach(function(button){
+    button.addEventListener('click',function(){modal.classList.add('open');});
+  });
+  modal.querySelector('.apply-auth-modal-close').addEventListener('click',function(){modal.classList.remove('open');});
+  modal.addEventListener('click',function(event){if(event.target===modal){modal.classList.remove('open');}});
+  document.addEventListener('keydown',function(event){if(event.key==='Escape'){modal.classList.remove('open');}});
+}
 })();
 </script>
 {% endblock %}

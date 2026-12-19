@@ -530,6 +530,10 @@ def _get_chat_block_reason(user):
             return ('CareGiverAcc:dashboard',
                     "Your account is currently restricted. You can only access the support chat.")
 
+        if not profile.has_shift_access:
+            return ('CareGiverAcc:activate_shift_access',
+                    "Complete the $9.99 Shift Access payment before messaging employers.")
+
         if profile.status != CaregiverProfile.STATUS_ACTIVE:
             status_label = profile.get_status_display()
             return ('Account:caregiver_dashboard',
