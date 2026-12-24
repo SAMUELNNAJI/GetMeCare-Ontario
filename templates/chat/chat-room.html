@@ -5,6 +5,10 @@
 {% block extra_head %}
 <script src="https://unpkg.com/htmx.org@1.9.12/dist/htmx.min.js" defer></script>
 <style>
+  /* Hide the sitewide WhatsApp/Live-Support floating widget on the chat page —
+     it overlaps the send button on mobile and is not needed inside a conversation. */
+  .whatsapp-widget,
+  .whatsapp-notification-toast { display: none !important; }
   /* ── Remove content padding so chat fills the full available area ── */
   .cg-content,
   .ep-content {
