@@ -1,4 +1,5 @@
 from django.http import JsonResponse
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.contrib.auth import get_user_model
@@ -541,15 +542,12 @@ def _get_chat_block_reason(user):
                     "You will be able to message employers once your account is activated by an admin.")
 
     elif user.is_employer:
-        try:
-            profile = user.employer_profile
-        except EmployerProfile.DoesNotExist:
-            return ('EmployerApp:activate_account',
-                    "Please activate your employer account before messaging caregivers.")
-        if not profile.is_active:
-            return ('EmployerApp:activate_account',
-                    "Your employer account is not yet activated. "
-                    "Please complete activation to message caregivers.")
+        profile, _ = EmployerProfile.objects.get_or_create(user=user)
+        if profile.is_moderation_restricted:
+            return (
+                'EmployerApp:dashboard',
+                "Your account is currently restricted. You can only access the support chat.",
+            )
 
     return None  # allowed
 
@@ -563,6 +561,17 @@ def chat_list(request):
         messages.warning(request, message)
         return redirect(redirect_name)
 
+    if request.user.is_employer:
+        from EmployerApp.care_coins import (
+            get_care_coin_packages,
+            is_caregiver_unlocked,
+            process_expired_unlocks,
+        )
+        process_expired_unlocks(employer=request.user)
+        emp_profile, _ = EmployerProfile.objects.get_or_create(user=request.user)
+    else:
+        emp_profile = None
+
     convs = DirectConversation.objects.filter(
         Q(participant_1=request.user) | Q(participant_2=request.user)
     ).select_related('participant_1', 'participant_2').order_by('-updated_at')
@@ -572,16 +581,22 @@ def chat_list(request):
         other = conv.other_participant(request.user)
         last  = conv.last_message()
         unread = conv.unread_count(request.user)
+        unlocked = True
+        if request.user.is_employer and other.is_caregiver:
+            unlocked = is_caregiver_unlocked(request.user, other)
         conversations.append({
             'conv': conv,
             'other': other,
             'last': last,
             'unread': unread,
+            'is_unlocked': unlocked,
         })
 
     return render(request, 'chat/chat-list.html', {
         'conversations': conversations,
         'base_template': _chat_base(request.user),
+        'care_coins': emp_profile.care_coins if emp_profile else 0,
+        'care_coin_packages': get_care_coin_packages() if emp_profile else [],
     })
 
 
@@ -621,6 +636,26 @@ def chat_room(request, conv_id):
     )
     other = conv.other_participant(request.user)
 
+    is_unlocked = True
+    unlock_obj = None
+    care_coins = 0
+    care_coin_packages = []
+    other_caregiver_profile = None
+
+    if request.user.is_employer and other.is_caregiver:
+        from EmployerApp.care_coins import (
+            get_active_unlock,
+            get_care_coin_packages,
+            process_expired_unlocks,
+        )
+        process_expired_unlocks(employer=request.user)
+        emp_profile, _ = EmployerProfile.objects.get_or_create(user=request.user)
+        care_coins = emp_profile.care_coins
+        care_coin_packages = get_care_coin_packages()
+        unlock_obj = get_active_unlock(request.user, other)
+        is_unlocked = unlock_obj is not None
+        other_caregiver_profile = getattr(other, 'caregiver_profile', None)
+
     # Interleave messages and proposals by created_at
     chat_items = []
     for m in messages_qs:
@@ -641,6 +676,12 @@ def chat_room(request, conv_id):
         'chat_items': chat_items,
         'other': other,
         'base_template': _chat_base(request.user),
+        'is_unlocked': is_unlocked,
+        'unlock_obj': unlock_obj,
+        'care_coins': care_coins,
+        'care_coin_packages': care_coin_packages,
+        'other_caregiver_profile': other_caregiver_profile,
+        'show_checkout_modal': request.GET.get('checkout') == '1' and not is_unlocked,
     })
 
 
@@ -656,6 +697,28 @@ def chat_start(request, user_id):
     other_user = get_object_or_404(User, pk=user_id)
     if other_user == request.user:
         return redirect('chat_list')
+
+    if request.user.is_employer and other_user.is_caregiver:
+        from EmployerApp.care_coins import process_expired_unlocks, unlock_caregiver
+        process_expired_unlocks(employer=request.user)
+        ok, _, status_code = unlock_caregiver(request.user, other_user)
+        if not ok and status_code == 'insufficient_coins':
+            conv, _ = DirectConversation.get_or_create_for(request.user, other_user)
+            if conv.direct_messages.exists():
+                return redirect(f"{reverse('chat_room', kwargs={'conv_id': conv.pk})}?checkout=1")
+            from urllib.parse import urlencode
+            messages.info(
+                request,
+                'Purchase a Care Coin pack to unlock direct chat & phone contact with this caregiver.',
+            )
+            next_qs = urlencode({'next': reverse('chat_start', kwargs={'user_id': other_user.pk})})
+            return redirect(f"{reverse('EmployerApp:care_coins_wallet')}?{next_qs}")
+        if status_code == 'unlocked':
+            messages.success(
+                request,
+                '1 Care Coin used — direct messaging & phone contact unlocked!',
+            )
+
     conv, _ = DirectConversation.get_or_create_for(request.user, other_user)
     return redirect('chat_room', conv_id=conv.pk)
 
@@ -678,6 +741,22 @@ def chat_send(request, conv_id):
         Q(participant_1=request.user) | Q(participant_2=request.user),
         pk=conv_id,
     )
+    other = conv.other_participant(request.user)
+
+    if request.user.is_employer and other.is_caregiver:
+        from EmployerApp.care_coins import process_expired_unlocks, unlock_caregiver
+        process_expired_unlocks(employer=request.user)
+        ok, _, status_code = unlock_caregiver(request.user, other)
+        if not ok and status_code == 'insufficient_coins':
+            return JsonResponse(
+                {
+                    'ok': False,
+                    'needs_coins': True,
+                    'error': 'You need 1 Care Coin to unlock messaging with this caregiver.',
+                },
+                status=402,
+            )
+
     body = request.POST.get('body', '').strip()
     if not body:
         return JsonResponse({'ok': False, 'error': 'empty'}, status=400)
@@ -717,6 +796,13 @@ def chat_send(request, conv_id):
         body=body,
     )
     DirectConversation.objects.filter(pk=conv.pk).update(updated_at=timezone.now())
+
+    if request.user.is_employer and other.is_caregiver:
+        from EmployerApp.care_coins import record_employer_message
+        record_employer_message(request.user, other, sent_at=msg.created_at)
+    elif request.user.is_caregiver and other.is_employer:
+        from EmployerApp.care_coins import record_caregiver_reply
+        record_caregiver_reply(request.user, other, replied_at=msg.created_at)
 
     # ── Offline email notification ─────────────────────────────
     # Notify the other participant if they have not been active recently.

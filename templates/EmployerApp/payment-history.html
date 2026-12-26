@@ -123,7 +123,11 @@
               <span style="color:#aaa;font-size:.72rem">{{ payment.paid_at|time:"g:i A" }}</span>
             </td>
             <td>
-              {% if payment.payment_type == 'activation' %}
+              {% if payment.payment_type == 'care_coins' %}
+                <span class="badge badge-blue">
+                  <i class="fas fa-coins" style="margin-right:3px"></i>Care Coins
+                </span>
+              {% elif payment.payment_type == 'activation' %}
                 <span class="badge badge-blue">
                   <i class="fas fa-bolt" style="margin-right:3px"></i>Activation
                 </span>

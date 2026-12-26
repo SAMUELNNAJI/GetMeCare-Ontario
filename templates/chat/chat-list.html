@@ -134,9 +134,16 @@
 <div class="cl-wrap">
   <div class="cl-header">
     <h1><i class="fas fa-comments"></i> Messages</h1>
-    <a href="{% url 'browse' %}" class="cl-new-btn">
-      <i class="fas fa-plus"></i> New Conversation
-    </a>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      {% if request.user.is_employer %}
+      <a href="{% url 'EmployerApp:care_coins_wallet' %}" style="display:inline-flex;align-items:center;gap:6px;background:#e6f5ee;color:#1b5e35;border-radius:10px;padding:8px 14px;font-size:.82rem;font-weight:700;text-decoration:none">
+        <i class="fas fa-coins" style="color:#f59e0b"></i> {{ care_coins|default:0 }} Care Coin{{ care_coins|default:0|pluralize }}
+      </a>
+      {% endif %}
+      <a href="{% url 'browse' %}" class="cl-new-btn">
+        <i class="fas fa-plus"></i> New Conversation
+      </a>
+    </div>
   </div>
 
   {% if conversations %}
@@ -157,6 +164,13 @@
         <div class="cl-name">
           {{ item.other.get_full_name|default:item.other.username }}
           <span class="cl-role-tag">{{ item.other.get_role_display }}</span>
+          {% if request.user.is_employer and item.other.is_caregiver %}
+            {% if item.is_unlocked %}
+            <span class="cl-role-tag" style="background:#e6f5ee;color:#1b5e35"><i class="fas fa-unlock"></i> Unlocked</span>
+            {% else %}
+            <span class="cl-role-tag" style="background:#fef3c7;color:#92400e"><i class="fas fa-lock"></i> 1 Coin to Reply</span>
+            {% endif %}
+          {% endif %}
         </div>
         <div class="cl-last">
           {% if item.last %}

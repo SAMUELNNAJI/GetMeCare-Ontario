@@ -32,17 +32,8 @@ logger = logging.getLogger(__name__)
 # ──────────────────────────────────────────────────────────────
 
 def _employer_needs_activation(profile) -> bool:
-    """
-    True when this employer still needs to pay/be activated.
-    Returns False (i.e. skip the gate) when:
-      - the fee is currently OFF (SiteSettings), OR
-      - the employer is fee-exempt (registered when fee was off), OR
-      - the employer has already paid / been manually activated
-    """
-    if profile.is_active or profile.fee_exempt:
-        return False
-    from AdminApp.models import SiteSettings
-    return SiteSettings.get().activation_fee_enabled
+    """Posting care requests and browsing PSWs are free (0 Care Coins)."""
+    return False
 
 
 def employer_required(view_func):
@@ -124,6 +115,8 @@ def _first_job_nudge_ctx(user, profile, request=None) -> dict:
 
 def _employer_ctx(user):
     """Shared context for base_employer.html sidebar."""
+    from .care_coins import get_care_coin_packages, process_expired_unlocks
+    process_expired_unlocks(employer=user)
     profile, _ = EmployerProfile.objects.get_or_create(user=user)
     total_completed = Shift.objects.filter(
         employer=user, status=Shift.STATUS_COMPLETED
@@ -136,7 +129,10 @@ def _employer_ctx(user):
     ).count()
     return {
         'emp_profile':            profile,
-        'is_activated':           profile.is_active or profile.fee_exempt or not __import__('AdminApp.models', fromlist=['SiteSettings']).SiteSettings.get().activation_fee_enabled,
+        'is_activated':           True,
+        'care_coins':             profile.care_coins,
+        'has_priority_badge':     profile.has_priority_badge,
+        'care_coin_packages':     get_care_coin_packages(),
         'total_completed':        total_completed,
         'open_jobs_count':        open_jobs,
         'unseen_payments':        unseen_payments,
@@ -412,23 +408,137 @@ def close_job(request, job_id):
 @employer_required
 @employer_moderation_check
 def activate_account(request):
-    """Show the Stripe checkout option for the one-time activation fee.
-    If the fee is disabled or employer is fee-exempt, auto-activate and redirect.
-    """
+    """Employer posting and browsing are free; redirect to Care Coins wallet."""
     profile, _ = EmployerProfile.objects.get_or_create(user=request.user)
+    if not profile.is_active:
+        profile.is_active = True
+        profile.activation_paid_at = timezone.now()
+        profile.payment_reference = 'free-access'
+        profile.save(update_fields=['is_active', 'activation_paid_at', 'payment_reference'])
+    return redirect('EmployerApp:care_coins_wallet')
 
-    # If fee is off or they are exempt — auto-activate and send to dashboard
-    if not _employer_needs_activation(profile):
-        if not profile.is_active:
-            profile.is_active          = True
-            profile.activation_paid_at = timezone.now()
-            profile.payment_reference  = 'free-access'
-            profile.save(update_fields=['is_active', 'activation_paid_at', 'payment_reference'])
-        return redirect('EmployerApp:dashboard')
 
+@employer_required
+@employer_moderation_check
+def care_coins_wallet(request):
+    """Display the employer's Care Coins balance, packages, unlocks, and ledger."""
+    from Account.models import CareCoinTransaction, CaregiverUnlock
     ctx = _employer_ctx(request.user)
-    ctx['activation_fee'] = EmployerProfile.ACTIVATION_FEE
-    return render(request, 'EmployerApp/activate.html', ctx)
+    ctx['transactions'] = CareCoinTransaction.objects.filter(
+        employer=request.user
+    ).select_related('caregiver')[:50]
+    ctx['unlocks'] = CaregiverUnlock.objects.filter(
+        employer=request.user
+    ).select_related('caregiver')[:50]
+    ctx['next_url'] = request.GET.get('next', '')
+    return render(request, 'EmployerApp/care-coins.html', ctx)
+
+
+@employer_required
+@employer_moderation_check
+def stripe_care_coins_checkout(request):
+    """Create a hosted Stripe Checkout session for a Care Coin package."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    from .care_coins import CARE_COIN_PACKAGES
+
+    if request.method != 'POST':
+        return redirect('EmployerApp:care_coins_wallet')
+
+    package_key = request.POST.get('package_key', '').strip()
+    pkg = CARE_COIN_PACKAGES.get(package_key)
+    if not pkg:
+        messages.error(request, 'Please select a valid Care Coin package.')
+        return redirect('EmployerApp:care_coins_wallet')
+
+    next_url = request.POST.get('next', '').strip()
+    if next_url and not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        next_url = ''
+
+    reference = stripe_payments.generate_reference('COINS')
+    callback_path = reverse('EmployerApp:stripe_care_coins_callback')
+    success_url = request.build_absolute_uri(callback_path) + '?session_id={CHECKOUT_SESSION_ID}'
+    if next_url:
+        from urllib.parse import urlencode
+        success_url += '&' + urlencode({'next': next_url})
+    cancel_url = request.build_absolute_uri(
+        next_url if next_url else reverse('EmployerApp:care_coins_wallet')
+    )
+
+    try:
+        session = stripe_payments.create_checkout_session(
+            amount=float(pkg['price_cad']),
+            customer_name=request.user.get_full_name() or request.user.username,
+            customer_email=request.user.email,
+            reference=reference,
+            success_url=success_url,
+            cancel_url=cancel_url,
+            metadata={
+                'payment_type': EmployerPayment.TYPE_CARE_COINS,
+                'user_id': str(request.user.pk),
+                'package_key': pkg['key'],
+            },
+            description=f"GetMeCare — {pkg['name']} ({pkg['coins']} Care Coins)",
+        )
+    except Exception as exc:
+        logger.exception('Stripe Care Coins checkout failed: %s', exc)
+        messages.error(
+            request,
+            'We could not start the Stripe checkout session. Please try again.',
+        )
+        return redirect('EmployerApp:care_coins_wallet')
+
+    return redirect(session.url)
+
+
+@employer_required
+def stripe_care_coins_callback(request):
+    """Handle Stripe redirect after Care Coin package checkout."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    from .care_coins import CARE_COIN_PACKAGES, credit_care_coins_purchase
+
+    session_id = request.GET.get('session_id', '').strip()
+    next_url = request.GET.get('next', '').strip()
+    if next_url and not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        next_url = ''
+
+    if not session_id:
+        messages.error(request, 'Missing Stripe session ID.')
+        return redirect('EmployerApp:care_coins_wallet')
+
+    try:
+        result = stripe_payments.verify_payment(session_id)
+    except Exception as exc:
+        logger.exception('Stripe Care Coins verification failed: %s', exc)
+        messages.error(request, 'Could not verify payment with Stripe.')
+        return redirect('EmployerApp:care_coins_wallet')
+
+    if result['status'] != 'success':
+        messages.warning(
+            request,
+            'Payment was not completed. No Care Coins were charged.',
+        )
+        return redirect('EmployerApp:care_coins_wallet')
+
+    meta = result.get('metadata') or {}
+    package_key = meta.get('package_key', '')
+    meta_user_id = str(meta.get('user_id', ''))
+    if meta_user_id and meta_user_id != str(request.user.pk):
+        messages.error(request, 'Payment session does not match your account.')
+        return redirect('EmployerApp:care_coins_wallet')
+
+    reference = result.get('reference') or session_id
+    pkg = CARE_COIN_PACKAGES.get(package_key)
+    credit_care_coins_purchase(request.user, package_key, reference)
+
+    if pkg:
+        messages.success(
+            request,
+            f"{pkg['coins']} Care Coins added to your wallet ({pkg['name']})!",
+        )
+    else:
+        messages.success(request, 'Care Coins added to your wallet!')
+
+    return redirect(next_url or 'EmployerApp:care_coins_wallet')
 
 
 def _complete_activation(employer, reference: str) -> None:
@@ -1340,8 +1450,22 @@ def stripe_webhook(request):
     user_id      = meta.get('user_id')
     shift_id     = meta.get('shift_id')
 
+    # ── Care Coins package purchase ───────────────────────────────────────────
+    if payment_type == EmployerPayment.TYPE_CARE_COINS and user_id:
+        from Account.models import CustomUser
+        from .care_coins import credit_care_coins_purchase
+        package_key = meta.get('package_key', '')
+        try:
+            employer = CustomUser.objects.get(pk=user_id, is_employer=True)
+        except CustomUser.DoesNotExist:
+            logger.error('Stripe webhook: employer user_id=%s not found', user_id)
+            return HttpResponse(status=200)
+
+        credit_care_coins_purchase(employer, package_key, reference)
+        logger.info('Stripe webhook: Care Coins (%s) credited for user %s', package_key, user_id)
+
     # ── Activation fee ────────────────────────────────────────────────────────
-    if payment_type == EmployerPayment.TYPE_ACTIVATION and user_id:
+    elif payment_type == EmployerPayment.TYPE_ACTIVATION and user_id:
         from Account.models import CustomUser
         try:
             employer = CustomUser.objects.get(pk=user_id, is_employer=True)

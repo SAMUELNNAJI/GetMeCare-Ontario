@@ -1,0 +1,219 @@
+{% load static %}
+<style>
+  .cc-modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(15, 36, 25, 0.62);
+    backdrop-filter: blur(3px);
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .cc-modal-overlay.open { display: flex; }
+  .cc-modal-card {
+    background: #fff;
+    border-radius: 18px;
+    max-width: 720px;
+    width: 100%;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+    overflow: hidden;
+    position: relative;
+  }
+  .cc-modal-head {
+    background: linear-gradient(135deg, #1b3a2d, #1b7d4f);
+    color: #fff;
+    padding: 22px 26px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .cc-modal-head h3 {
+    margin: 0 0 4px;
+    font-size: 1.2rem;
+    font-weight: 800;
+  }
+  .cc-modal-head p {
+    margin: 0;
+    font-size: .84rem;
+    opacity: .9;
+  }
+  .cc-modal-close {
+    background: rgba(255,255,255,.16);
+    border: none;
+    color: #fff;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    font-size: 1.15rem;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .cc-modal-body {
+    padding: 24px 26px;
+  }
+  .cc-packs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+  }
+  .cc-pack-card {
+    border: 2px solid #e3ece7;
+    border-radius: 14px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    background: #fafdfb;
+  }
+  .cc-pack-card.popular {
+    border-color: #1b7d4f;
+    background: #f3fbf7;
+    box-shadow: 0 8px 24px rgba(27, 125, 79, 0.12);
+  }
+  .cc-popular-badge {
+    position: absolute;
+    top: -11px;
+    right: 16px;
+    background: #1b7d4f;
+    color: #fff;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .06em;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .cc-pack-name {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #1b3a2d;
+    margin-bottom: 6px;
+  }
+  .cc-pack-price {
+    font-size: 1.55rem;
+    font-weight: 800;
+    color: #1a1a1a;
+    margin-bottom: 4px;
+  }
+  .cc-pack-coins {
+    display: inline-block;
+    background: #e6f5ee;
+    color: #1b5e35;
+    font-size: .78rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+  .cc-pack-benefits {
+    font-size: .84rem;
+    color: #4b5c53;
+    line-height: 1.5;
+    margin: 0 0 18px;
+    flex: 1;
+  }
+  .cc-pack-btn {
+    width: 100%;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: .9rem;
+    font-weight: 700;
+    cursor: pointer;
+    background: #1b3a2d;
+    color: #fff;
+    transition: background .15s;
+  }
+  .cc-pack-card.popular .cc-pack-btn {
+    background: #1b7d4f;
+  }
+  .cc-pack-btn:hover {
+    opacity: .94;
+  }
+  .cc-guarantee {
+    margin-top: 16px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: #f5f7f6;
+    font-size: .8rem;
+    color: #4b5c53;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+</style>
+
+<div id="careCoinsModal" class="cc-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="ccModalTitle">
+  <div class="cc-modal-card">
+    <div class="cc-modal-head">
+      <div>
+        <h3 id="ccModalTitle"><i class="fas fa-coins" style="margin-right:8px"></i>Get Care Coins to Contact Caregivers</h3>
+        <p>1 Care Coin unlocks direct chat &amp; phone contact with 1 VSC-verified PSW + unlimited follow-up replies.</p>
+      </div>
+      <button type="button" class="cc-modal-close" onclick="closeCareCoinsModal()" aria-label="Close">&times;</button>
+    </div>
+    <div class="cc-modal-body">
+      <div class="cc-packs-grid">
+        <div class="cc-pack-card">
+          <div class="cc-pack-name">Quick Match Pack</div>
+          <div class="cc-pack-price">$9.99 CAD</div>
+          <div><span class="cc-pack-coins">3 Care Coins</span></div>
+          <p class="cc-pack-benefits">
+            Unlock direct chat &amp; phone contact with up to 3 VSC-verified PSWs + unlimited messaging.
+          </p>
+          <form method="post" action="{% url 'EmployerApp:stripe_care_coins_checkout' %}">
+            {% csrf_token %}
+            <input type="hidden" name="package_key" value="quick_match">
+            <input type="hidden" name="next" class="cc-modal-next-input" value="">
+            <button type="submit" class="cc-pack-btn">Choose Quick Match Pack</button>
+          </form>
+        </div>
+
+        <div class="cc-pack-card popular">
+          <span class="cc-popular-badge">MOST POPULAR</span>
+          <div class="cc-pack-name">Family Choice Pack</div>
+          <div class="cc-pack-price">$19.99 CAD</div>
+          <div><span class="cc-pack-coins">10 Care Coins</span></div>
+          <p class="cc-pack-benefits">
+            Unlock direct chat &amp; phone contact with up to 10 VSC-verified PSWs + unlimited messaging + priority badge on care requests.
+          </p>
+          <form method="post" action="{% url 'EmployerApp:stripe_care_coins_checkout' %}">
+            {% csrf_token %}
+            <input type="hidden" name="package_key" value="family_choice">
+            <input type="hidden" name="next" class="cc-modal-next-input" value="">
+            <button type="submit" class="cc-pack-btn">Choose Family Choice Pack</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="cc-guarantee">
+        <i class="fas fa-shield-alt" style="color:#1b7d4f;font-size:1rem"></i>
+        <span><strong>24-Hour Response Guarantee:</strong> If an unlocked caregiver doesn’t reply within 24 hours of your first message, 1 Care Coin is automatically refunded to your wallet.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  window.openCareCoinsModal = function (nextUrl) {
+    var modal = document.getElementById('careCoinsModal');
+    if (!modal) return;
+    modal.querySelectorAll('.cc-modal-next-input').forEach(function (inp) {
+      inp.value = nextUrl || '';
+    });
+    modal.classList.add('open');
+  };
+  window.closeCareCoinsModal = function () {
+    var modal = document.getElementById('careCoinsModal');
+    if (modal) modal.classList.remove('open');
+  };
+  (function () {
+    var modal = document.getElementById('careCoinsModal');
+    if (!modal) return;
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) window.closeCareCoinsModal();
+    });
+  })();
+</script>

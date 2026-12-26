@@ -457,11 +457,32 @@
         {% endif %}
       </h2>
       <span><span class="cr-online-dot"></span>{{ other.get_role_display }}</span>
+      {% if request.user.is_employer and other.is_caregiver and is_unlocked and other.phone %}
+      <span style="margin-left:10px;font-size:.76rem;color:#1b7d4f;font-weight:700"><i class="fas fa-phone"></i> {{ other.phone }}</span>
+      {% endif %}
     </div>
     {% if other.is_caregiver %}
     <a href="{% url 'caregiver_profile' other.caregiver_profile.pk %}" style="margin-left:auto;font-size:.75rem;font-weight:600;color:#1b7d4f;text-decoration:none;white-space:nowrap;display:flex;align-items:center;gap:4px;padding:5px 10px;border:1px solid #b2dfca;border-radius:7px;background:#eef6f1"><i class="fas fa-user"></i> View Profile</a>
     {% endif %}
   </div>
+
+  {% if request.user.is_employer and other.is_caregiver and not is_unlocked %}
+  <div style="background:#fffbeb;border-bottom:1px solid #fde68a;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+    <div style="font-size:.82rem;color:#78350f">
+      <strong><i class="fas fa-lock" style="margin-right:5px"></i>Unlock Direct Reply &amp; Phone Contact (1 Care Coin)</strong> —
+      Viewing this caregiver's profile and application is free. Spend 1 Care Coin to reply and unlock unlimited ongoing messages (24h auto-refund if no reply).
+    </div>
+    {% if care_coins > 0 %}
+    <a href="{% url 'chat_start' other.pk %}" style="background:#1b7d4f;color:#fff;padding:7px 14px;border-radius:8px;font-size:.8rem;font-weight:700;text-decoration:none;white-space:nowrap">
+      Unlock with 1 Coin ({{ care_coins }} left)
+    </a>
+    {% else %}
+    <button type="button" onclick="openCareCoinsModal('{% url 'chat_start' other.pk %}')" style="background:#1b7d4f;color:#fff;border:none;padding:7px 14px;border-radius:8px;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap">
+      Get Care Coins to Reply
+    </button>
+    {% endif %}
+  </div>
+  {% endif %}
 
   <!-- Messages -->
   <div class="cr-messages" id="msg-list">
@@ -501,6 +522,14 @@
 
   <!-- Input bar -->
   <div class="cr-input-bar">
+    {% if request.user.is_employer and other.is_caregiver and not is_unlocked and care_coins == 0 %}
+    <div style="flex:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 4px">
+      <span style="font-size:.84rem;color:#667">You have <strong>0 Care Coins</strong>. Get a Care Coin pack to unlock messaging with {{ other.first_name|default:other.username }}.</span>
+      <button type="button" onclick="openCareCoinsModal('{% url 'chat_start' other.pk %}')" style="background:#1b7d4f;color:#fff;border:none;border-radius:8px;padding:9px 16px;font-size:.84rem;font-weight:700;cursor:pointer;white-space:nowrap">
+        <i class="fas fa-coins"></i> Get Care Coins
+      </button>
+    </div>
+    {% else %}
     {% if request.user.is_caregiver %}
     <button class="cr-proposal-btn" id="proposal-toggle" type="button" title="Drop a price proposal">
       <i class="fas fa-tag"></i> Propose Price
@@ -511,7 +540,7 @@
       <textarea
         id="chat-input"
         name="body"
-        placeholder="Type a message…"
+        placeholder="{% if request.user.is_employer and other.is_caregiver and not is_unlocked %}Send your first message (uses 1 Care Coin)…{% else %}Type a message…{% endif %}"
         rows="1"
         autocomplete="off"
       ></textarea>
@@ -519,6 +548,7 @@
         <i class="fas fa-paper-plane"></i>
       </button>
     </form>
+    {% endif %}
   </div>
 
 </div>
@@ -726,7 +756,9 @@
         input.style.height = 'auto';
         input.style.height = Math.min(input.scrollHeight, 100) + 'px';
 
-        if (data.pii) {
+        if (data.needs_coins && typeof window.openCareCoinsModal === 'function') {
+          window.openCareCoinsModal(window.location.href);
+        } else if (data.pii) {
           // PII detected — show the descriptive server message
           showModal(
             data.error,
@@ -764,19 +796,27 @@
     });
   }
 
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    sendMessage();
-  });
-
-  input.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
+  if (form && input) {
+    form.addEventListener('submit', function (e) {
       e.preventDefault();
       e.stopImmediatePropagation();
       sendMessage();
-    }
-  });
+    });
+
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sendMessage();
+      }
+    });
+  }
+
+  {% if show_checkout_modal %}
+  if (typeof window.openCareCoinsModal === 'function') {
+    window.openCareCoinsModal('{% url "chat_start" other.pk %}');
+  }
+  {% endif %}
 
   // ── Poll messages every 2 s ───────────────────────────────
   // The server now returns ALL new messages (mine + theirs) after `after`.

@@ -536,6 +536,15 @@ class EmployerProfile(models.Model):
         default=False,
         help_text='True when employer registered while activation fee was disabled — permanent free access.',
     )
+    # ── Care Coins wallet & priority badge ────────────────────
+    care_coins = models.PositiveIntegerField(
+        default=0,
+        help_text='Available Care Coins in employer wallet',
+    )
+    has_priority_badge = models.BooleanField(
+        default=False,
+        help_text='Granted by Family Choice Pack — highlights care requests with a priority badge',
+    )
     # ── Moderation fields ─────────────────────────────────────
     account_status     = models.CharField(
         max_length=20,
@@ -676,10 +685,12 @@ class CaregiverReview(models.Model):
 class EmployerPayment(models.Model):
     TYPE_ACTIVATION = 'activation'
     TYPE_BOOKING    = 'booking'
+    TYPE_CARE_COINS = 'care_coins'
 
     PAYMENT_TYPE_CHOICES = [
         (TYPE_ACTIVATION, 'Account Activation Fee'),
         (TYPE_BOOKING,    'Shift Booking'),
+        (TYPE_CARE_COINS, 'Care Coins Pack'),
     ]
 
     STATUS_COMPLETED = 'completed'
@@ -749,6 +760,100 @@ class EmployerPayment(models.Model):
             f"{self.get_payment_type_display()} — "
             f"${self.amount} [{self.get_status_display()}]"
         )
+
+
+# ──────────────────────────────────────────────────────────────
+# CaregiverUnlock — tracks 1-coin unlock per (employer, caregiver)
+# ──────────────────────────────────────────────────────────────
+class CaregiverUnlock(models.Model):
+    """Records an employer's 1-Care-Coin unlock of a caregiver for direct messaging & phone contact."""
+
+    STATUS_ACTIVE   = 'active'
+    STATUS_REPLIED  = 'replied'
+    STATUS_REFUNDED = 'refunded'
+
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE,   'Active (Awaiting Reply)'),
+        (STATUS_REPLIED,  'Replied'),
+        (STATUS_REFUNDED, 'Refunded (24h No Reply)'),
+    ]
+
+    employer = models.ForeignKey(
+        CustomUser,
+        on_delete=models.CASCADE,
+        related_name='caregiver_unlocks',
+        limit_choices_to={'role': CustomUser.EMPLOYER},
+    )
+    caregiver = models.ForeignKey(
+        CustomUser,
+        on_delete=models.CASCADE,
+        related_name='unlocked_by_employers',
+        limit_choices_to={'role': CustomUser.CAREGIVER},
+    )
+    coins_spent = models.PositiveSmallIntegerField(default=1)
+    status = models.CharField(
+        max_length=12,
+        choices=STATUS_CHOICES,
+        default=STATUS_ACTIVE,
+    )
+    unlocked_at = models.DateTimeField(auto_now_add=True)
+    first_employer_message_at = models.DateTimeField(null=True, blank=True)
+    caregiver_replied_at = models.DateTimeField(null=True, blank=True)
+    refunded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-unlocked_at']
+        indexes = [
+            models.Index(fields=['employer', 'caregiver', 'status']),
+            models.Index(fields=['status', 'first_employer_message_at']),
+        ]
+
+    def __str__(self):
+        return f"{self.employer.get_full_name()} -> {self.caregiver.get_full_name()} [{self.status}]"
+
+
+# ──────────────────────────────────────────────────────────────
+# CareCoinTransaction — ledger of Care Coin purchases, spends, refunds
+# ──────────────────────────────────────────────────────────────
+class CareCoinTransaction(models.Model):
+    """Immutable ledger entry for employer Care Coin wallet changes."""
+
+    TYPE_PURCHASE = 'purchase'
+    TYPE_UNLOCK   = 'unlock'
+    TYPE_REFUND   = 'refund'
+
+    TRANSACTION_TYPE_CHOICES = [
+        (TYPE_PURCHASE, 'Package Purchase'),
+        (TYPE_UNLOCK,   'Caregiver Unlock'),
+        (TYPE_REFUND,   '24h Auto-Refund'),
+    ]
+
+    employer = models.ForeignKey(
+        CustomUser,
+        on_delete=models.CASCADE,
+        related_name='care_coin_transactions',
+        limit_choices_to={'role': CustomUser.EMPLOYER},
+    )
+    transaction_type = models.CharField(max_length=12, choices=TRANSACTION_TYPE_CHOICES)
+    amount = models.IntegerField(help_text='Positive for credits, negative for spends')
+    balance_after = models.PositiveIntegerField(default=0)
+    package_key = models.CharField(max_length=30, blank=True)
+    caregiver = models.ForeignKey(
+        CustomUser,
+        null=True, blank=True,
+        on_delete=models.SET_NULL,
+        related_name='+',
+    )
+    payment_reference = models.CharField(max_length=200, blank=True)
+    description = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        sign = '+' if self.amount > 0 else ''
+        return f"{self.employer.get_full_name()} {sign}{self.amount} coins ({self.transaction_type})"
 
 
 # ──────────────────────────────────────────────────────────────

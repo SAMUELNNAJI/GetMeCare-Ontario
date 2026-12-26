@@ -134,11 +134,17 @@
       {% endif %}
       <div class="cp-hero-actions">
         {% if request.user.is_authenticated and request.user.is_employer %}
-        <a href="{% url 'chat_start' profile.user.pk %}" class="cp-btn cp-btn-primary"><i class="fas fa-comment-dots"></i> Chat Now</a>
+          {% if is_unlocked %}
+          <a href="{% url 'chat_start' profile.user.pk %}" class="cp-btn cp-btn-primary"><i class="fas fa-comment-dots"></i> Message Caregiver (Unlocked)</a>
+          {% elif care_coins > 0 %}
+          <a href="{% url 'chat_start' profile.user.pk %}" class="cp-btn cp-btn-primary"><i class="fas fa-comment-dots"></i> Contact / Message Caregiver (1 Coin)</a>
+          {% else %}
+          <button type="button" class="cp-btn cp-btn-primary" onclick="openCareCoinsModal('{% url 'chat_start' profile.user.pk %}')"><i class="fas fa-comment-dots"></i> Contact / Message Caregiver</button>
+          {% endif %}
         {% elif request.user.is_authenticated %}
         <span class="cp-btn cp-btn-disabled" style="opacity:0.6;cursor:not-allowed"><i class="fas fa-comment-dots"></i> Employers Only</span>
         {% else %}
-        <a href="{% url 'Account:login' %}?next={% url 'chat_start' profile.user.pk %}" class="cp-btn cp-btn-primary"><i class="fas fa-comment-dots"></i> Chat Now</a>
+        <a href="{% url 'Account:login' %}?next={% url 'chat_start' profile.user.pk %}" class="cp-btn cp-btn-primary"><i class="fas fa-comment-dots"></i> Contact / Message Caregiver</a>
         {% endif %}
         <a href="{% url 'contact' %}" class="cp-btn cp-btn-ghost"><i class="fas fa-envelope"></i> Contact Us</a>
       </div>
@@ -211,10 +217,24 @@
     {% if request.user.is_authenticated and request.user.is_employer %}
     <div class="cp-cta-card">
       <h4>Connect with {{ profile.user.first_name }}</h4>
-      <p>Send a message to discuss your care needs and get started.</p>
-      <a href="{% url 'chat_start' profile.user.pk %}" class="cp-btn cp-btn-white"><i class="fas fa-comment-dots"></i> Chat Now</a>
+      {% if is_unlocked %}
+      <p>Direct messaging &amp; phone contact unlocked. Ongoing replies are 100% free and unlimited.</p>
+      {% if profile.user.phone %}
+      <p style="font-weight:700;background:rgba(255,255,255,.15);padding:8px 12px;border-radius:8px"><i class="fas fa-phone"></i> {{ profile.user.phone }}</p>
+      {% endif %}
+      <a href="{% url 'chat_start' profile.user.pk %}" class="cp-btn cp-btn-white"><i class="fas fa-comment-dots"></i> Message Caregiver</a>
+      {% elif care_coins > 0 %}
+      <p>Spend 1 Care Coin ({{ care_coins }} available) to unlock direct chat &amp; phone contact. Auto-refunded if no reply within 24 hours.</p>
+      <a href="{% url 'chat_start' profile.user.pk %}" class="cp-btn cp-btn-white"><i class="fas fa-comment-dots"></i> Contact / Message Caregiver (1 Coin)</a>
+      {% else %}
+      <p>Unlock direct chat &amp; phone contact with 1 Care Coin. Unlimited follow-up replies included.</p>
+      <button type="button" class="cp-btn cp-btn-white" onclick="openCareCoinsModal('{% url 'chat_start' profile.user.pk %}')"><i class="fas fa-comment-dots"></i> Contact / Message Caregiver</button>
+      {% endif %}
       <a href="{% url 'contact' %}" class="cp-btn cp-btn-outline-white"><i class="fas fa-envelope"></i> Contact Support</a>
     </div>
+    {% if not is_unlocked and care_coins == 0 %}
+      {% include "EmployerApp/_care_coins_modal.html" %}
+    {% endif %}
     {% elif not request.user.is_authenticated %}
     <div class="cp-cta-card">
       <h4>Want to connect?</h4>

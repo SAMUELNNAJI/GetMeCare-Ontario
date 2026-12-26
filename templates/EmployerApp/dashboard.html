@@ -136,13 +136,15 @@
 {% endif %}
 
 {% if not is_moderation_restricted %}
-{% if not is_activated %}
-<div class="dash-alert">
-<div class="dash-alert-icon"><i class="fas fa-bolt"></i></div>
-<div class="dash-alert-body"><strong>Activate your account to post jobs.</strong> Pay the one-time fee to unlock job posting and connect with verified caregivers across Ontario.</div>
-<a href="{% url 'EmployerApp:activate_account' %}" class="dash-alert-btn">Activate now</a>
+<div class="dash-alert" style="background:linear-gradient(135deg,#f3fbf7,#e8f5ee);border-color:#b7dec8">
+<div class="dash-alert-icon" style="background:#1b7d4f;color:#fff"><i class="fas fa-coins"></i></div>
+<div class="dash-alert-body">
+  <strong>Care Coins Balance: {{ care_coins|default:0 }} Coin{{ care_coins|default:0|pluralize }}</strong>
+  {% if has_priority_badge %}<span style="margin-left:8px;background:#1b7d4f;color:#fff;font-size:.68rem;font-weight:800;padding:2px 8px;border-radius:999px">PRIORITY BADGE</span>{% endif %}
+  &mdash; Posting care requests and browsing PSWs is 100% free. Spend 1 Care Coin to unlock direct chat &amp; phone contact with a caregiver (24h auto-refund if no reply).
 </div>
-{% endif %}
+<a href="{% url 'EmployerApp:care_coins_wallet' %}" class="dash-alert-btn">{% if care_coins %}Manage Coins{% else %}Get Care Coins{% endif %}</a>
+</div>
 {% endif %}{# end is_moderation_restricted #}<div class="dash-stats">
 <div class="dash-stat"><div class="dash-stat-icon si-blue"><i class="fas fa-calendar-check"></i></div><div class="dash-stat-val">{{ total_scheduled }}</div><div class="dash-stat-lbl">Upcoming Shifts</div>{% if total_scheduled %}<div class="dash-stat-sub muted">this week</div>{% endif %}</div>
 <div class="dash-stat"><div class="dash-stat-icon si-orange"><i class="fas fa-clock"></i></div><div class="dash-stat-val">{{ total_active }}</div><div class="dash-stat-lbl">Active Now</div>{% if total_active %}<div class="dash-stat-sub">in progress</div>{% endif %}</div>
@@ -220,7 +222,7 @@
 <div class="action-sub">Browse verified caregivers and book shifts in minutes</div>
 <div class="action-btns">
 <a href="{% url 'browse' %}" class="action-btn solid"><i class="fas fa-search"></i> Find Caregiver</a>
-{% if is_activated %}<a href="{% url 'EmployerApp:post_job' %}" class="action-btn"><i class="fas fa-plus"></i> Post a Job</a>{% else %}<a href="{% url 'EmployerApp:activate_account' %}" class="action-btn"><i class="fas fa-bolt"></i> Activate Account</a>{% endif %}
+<a href="{% url 'EmployerApp:post_job' %}" class="action-btn"><i class="fas fa-plus"></i> Post a Job</a>
 </div>
 </div>
 <div class="chart-card">
@@ -231,15 +233,15 @@
 </div>
 <div class="qa-card">
 <div class="qa-title">Account checklist</div>
-<div class="qa-sub">{% if is_activated %}All set - account active{% else %}Complete to unlock all features{% endif %}</div>
+<div class="qa-sub">Free to post care requests &amp; browse PSWs</div>
 <ul class="qa-list">
 <li><span class="qi done"><i class="fas fa-check"></i></span> Profile created</li>
 <li><span class="qi {% if employer_profile.phone %}done{% else %}pending{% endif %}">{% if employer_profile.phone %}<i class="fas fa-check"></i>{% endif %}</span> Phone number added</li>
 <li><span class="qi {% if employer_profile.address %}done{% else %}pending{% endif %}">{% if employer_profile.address %}<i class="fas fa-check"></i>{% endif %}</span> Address on file</li>
-<li><span class="qi {% if is_activated %}done{% else %}pending{% endif %}">{% if is_activated %}<i class="fas fa-check"></i>{% endif %}</span> Account activated</li>
+<li><span class="qi {% if care_coins %}done{% else %}pending{% endif %}">{% if care_coins %}<i class="fas fa-check"></i>{% endif %}</span> Care Coins ready ({{ care_coins|default:0 }})</li>
 <li><span class="qi {% if open_jobs_count %}done{% else %}pending{% endif %}">{% if open_jobs_count %}<i class="fas fa-check"></i>{% endif %}</span> First job posted</li>
 </ul>
-{% if not is_activated %}<a href="{% url 'EmployerApp:activate_account' %}" class="qa-btn">Complete activation</a>{% else %}<a href="{% url 'EmployerApp:post_job' %}" class="qa-btn">Post a new job</a>{% endif %}
+<a href="{% url 'EmployerApp:post_job' %}" class="qa-btn">Post a new job</a>
 </div>
 </div>
 <div class="dash-bottom">
@@ -273,29 +275,9 @@
 {% empty %}
 <div style="text-align:center;padding:28px 0;color:#ccc;font-size:.85rem"><i class="fas fa-{% if search_q %}search{% else %}briefcase{% endif %}" style="font-size:1.6rem;display:block;margin-bottom:8px"></i>{% if search_q %}No jobs match "{{ search_q }}"{% else %}No open jobs yet{% endif %}</div>
 {% endfor %}
-{% if is_activated %}<a href="{% url 'EmployerApp:post_job' %}" class="post-btn"><i class="fas fa-plus"></i> Post a new job</a>{% else %}<a href="{% url 'EmployerApp:activate_account' %}" class="post-btn"><i class="fas fa-bolt"></i> Activate to post jobs</a>{% endif %}
+<a href="{% url 'EmployerApp:post_job' %}" class="post-btn"><i class="fas fa-plus"></i> Post a new job</a>
 </div>
 </div>
-{% if show_modal %}
-<div class="ep-modal-backdrop" id="activationModal">
-<div class="ep-modal">
-<div class="ep-modal-icon"><i class="fas fa-bolt"></i></div>
-<h2>Activate Your Account</h2>
-<p>Pay the one-time activation fee to unlock job posting and connect with verified caregivers across Ontario.</p>
-<div class="ep-modal-price"><div class="price">$39.99</div><div class="price-note">One-time activation fee - CAD</div></div>
-<div class="ep-modal-perks">
-<div class="ep-modal-perk"><i class="fas fa-check-circle"></i> Post unlimited job listings</div>
-<div class="ep-modal-perk"><i class="fas fa-check-circle"></i> Access 142+ verified caregivers</div>
-<div class="ep-modal-perk"><i class="fas fa-check-circle"></i> Direct messaging with caregivers</div>
-<div class="ep-modal-perk"><i class="fas fa-check-circle"></i> Priority support from admin</div>
-</div>
-<div class="ep-modal-actions">
-<a href="{% url 'EmployerApp:activate_account' %}" class="ep-modal-pay-btn"><i class="fas fa-lock"></i> Pay Now &amp; Activate</a>
-<button class="ep-modal-later" id="closeModalBtn">Pay Later</button>
-</div>
-</div>
-</div>
-{% endif %}
 {% if show_first_job_modal %}
 {% include "EmployerApp/_first_job_modal.html" %}
 {% endif %}

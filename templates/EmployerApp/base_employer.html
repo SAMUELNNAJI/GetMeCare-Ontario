@@ -1021,20 +1021,22 @@
           ><i class="fas fa-search"></i> Find a Caregiver</a
         >
         <div class="ep-nav-section">Jobs</div>
-        {% if is_activated %}<a
+        <a
           href="{% url 'EmployerApp:post_job' %}"
           data-nav="post_job"
           ><i class="fas fa-plus-circle"></i> Post a Job</a
         >
-        {% else %}<a class="ep-nav-lock" title="Activate account to post jobs"
-          ><i class="fas fa-lock"></i> Post a Job</a
-        >{% endif %}
         <a href="{% url 'EmployerApp:my_jobs' %}" data-nav="my_jobs"
           ><i class="fas fa-list-ul"></i> My Jobs</a
         >
         <div class="ep-nav-section">Shifts &amp; Payments</div>
         <a href="{% url 'EmployerApp:my_shifts' %}" data-nav="my_shifts"
           ><i class="fas fa-calendar-alt"></i> My Shifts</a
+        >
+        <a
+          href="{% url 'EmployerApp:care_coins_wallet' %}"
+          data-nav="care_coins_wallet"
+          ><i class="fas fa-coins" style="color:#f59e0b"></i> Care Coins <span style="margin-left:6px;background:#e6f5ee;color:#1b5e35;border-radius:20px;padding:1px 8px;font-size:.68rem;font-weight:800;vertical-align:middle">{{ care_coins|default:0 }}</span></a
         >
         <a
           href="{% url 'EmployerApp:payment_history' %}"
@@ -1053,11 +1055,6 @@
         <a href="{% url 'support_chat' %}" data-nav="support_chat"
           ><i class="fas fa-headset"></i> Support{% if support_unread_count %}<span class="nav-unread-badge">{{ support_unread_count }}</span>{% endif %}</a
         >
-        {% if not is_activated %}<a
-          href="{% url 'EmployerApp:activate_account' %}"
-          data-nav="activate_account"
-          ><i class="fas fa-bolt"></i> Activate Account</a
-        >{% endif %}
         {% endif %}{# end is_moderation_restricted #}
       </nav>
       <div class="ep-sb-stats">
@@ -1489,6 +1486,7 @@
         })();
       })();
     </script>
+    {% include "EmployerApp/_care_coins_modal.html" %}
     {% block extra_scripts %}{% endblock %}
   </body>
 </html>

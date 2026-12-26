@@ -209,7 +209,12 @@
 <div class="jb-card">
 <div class="jb-card-body">
 <div class="jb-header">
-<div class="jb-title">{{ job.title }}</div>
+<div class="jb-title">
+  {{ job.title }}
+  {% if job.employer.employer_profile.has_priority_badge %}
+  <span style="display:inline-flex;align-items:center;gap:4px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:.66rem;font-weight:800;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle"><i class="fas fa-star"></i> Priority</span>
+  {% endif %}
+</div>
 {% if job.hourly_rate %}<span class="jb-rate-badge">${{ job.hourly_rate }}/hr</span>{% endif %}
 </div>
 <span class="jb-type-badge">{{ job.get_care_type_display }}</span>
