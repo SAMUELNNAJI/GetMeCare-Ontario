@@ -19,6 +19,7 @@ from GETMECARE.email_utils import (
     send_dispute_resolved_employer_email,
     send_document_rejected_email,
     send_caregiver_activation_email,
+    send_admin_broadcast_email,
 )
 
 
@@ -1944,3 +1945,70 @@ def blog_delete(request, post_id):
     post_obj.delete()
     messages.success(request, f'Blog post "{title}" has been deleted.')
     return redirect('AdminApp:blog_list')
+
+
+@admin_required
+def broadcast_email(request):
+    """Send an announcement email from admin to all registered users (or by role)."""
+    base_qs = CustomUser.objects.filter(is_active=True).exclude(email='')
+    all_count = base_qs.count()
+    employer_count = base_qs.filter(role=CustomUser.EMPLOYER).count()
+    caregiver_count = base_qs.filter(role=CustomUser.CAREGIVER).count()
+
+    if request.method == 'POST':
+        audience = request.POST.get('audience', 'all').strip()
+        subject = request.POST.get('subject', '').strip()
+        message_body = request.POST.get('message', '').strip()
+
+        if not subject or not message_body:
+            messages.error(request, 'Please provide both an email subject and a message.')
+            return render(request, 'AdminApp/broadcast-email.html', {
+                **_admin_sidebar(),
+                'all_count': all_count,
+                'employer_count': employer_count,
+                'caregiver_count': caregiver_count,
+                'subject': subject,
+                'message_body': message_body,
+                'audience': audience,
+            })
+
+        qs = base_qs
+        if audience == 'employer':
+            qs = qs.filter(role=CustomUser.EMPLOYER)
+        elif audience == 'caregiver':
+            qs = qs.filter(role=CustomUser.CAREGIVER)
+
+        recipients = list(qs.values_list('email', flat=True))
+        if not recipients:
+            messages.warning(request, 'No active registered users with email addresses matched that audience.')
+            return redirect('AdminApp:broadcast_email')
+
+        sent_count, failed_count = send_admin_broadcast_email(
+            recipients=recipients,
+            subject=subject,
+            message_body=message_body,
+        )
+        if failed_count == 0:
+            messages.success(
+                request,
+                f'Broadcast email sent to {sent_count} registered user(s).',
+            )
+        elif sent_count > 0:
+            messages.warning(
+                request,
+                f'Broadcast email sent to {sent_count} user(s), but failed for {failed_count} user(s).',
+            )
+        else:
+            messages.error(
+                request,
+                f'Broadcast email failed to send to all {failed_count} recipient(s).',
+            )
+        return redirect('AdminApp:broadcast_email')
+
+    return render(request, 'AdminApp/broadcast-email.html', {
+        **_admin_sidebar(),
+        'all_count': all_count,
+        'employer_count': employer_count,
+        'caregiver_count': caregiver_count,
+        'audience': 'all',
+    })

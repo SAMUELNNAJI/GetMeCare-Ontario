@@ -1531,3 +1531,79 @@ def send_employer_converted_to_caregiver_email(user, site_domain: str = None) ->
         html_body=_wrap(content),
     )
 
+
+def send_admin_broadcast_email(
+    recipients: list[str],
+    subject: str,
+    message_body: str,
+) -> tuple[int, int]:
+    """Send an admin announcement email individually to each recipient over one SMTP connection.
+
+    Returns ``(sent_count, failed_count)``.
+    """
+    from django.core.mail import get_connection
+    from django.utils.html import escape
+
+    clean_recipients = []
+    seen = set()
+    for email in recipients:
+        addr = (email or '').strip()
+        if addr and addr.lower() not in seen:
+            seen.add(addr.lower())
+            clean_recipients.append(addr)
+
+    if not clean_recipients:
+        return 0, 0
+
+    paragraphs = [
+        f'<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#2c3e50;">{escape(p).replace(chr(10), "<br>")}</p>'
+        for p in message_body.strip().split('\n\n')
+        if p.strip()
+    ]
+    body_html = '\n'.join(paragraphs) or f'<p>{escape(message_body)}</p>'
+    html_body = _wrap(
+        f'<h2 style="margin-top:0;color:#1a6b4a;">{escape(subject)}</h2>'
+        f'{body_html}'
+        f'<hr style="border:none;border-top:1px solid #e5e9ec;margin:24px 0 14px;">'
+        f'<p style="font-size:12.5px;color:#7f8c8d;margin:0;">'
+        f'You are receiving this announcement as a registered member of {SITE_NAME}.'
+        f'</p>'
+    )
+    plain_body = message_body.strip()
+
+    sent_count = 0
+    failed_count = 0
+
+    connection = get_connection(fail_silently=False)
+    try:
+        connection.open()
+        for addr in clean_recipients:
+            try:
+                msg = EmailMultiAlternatives(
+                    subject=subject,
+                    body=plain_body,
+                    from_email=FROM_EMAIL,
+                    to=[addr],
+                    connection=connection,
+                )
+                msg.attach_alternative(html_body, 'text/html')
+                msg.send(fail_silently=False)
+                sent_count += 1
+            except Exception:
+                logger.exception('Broadcast email failed for %s', addr)
+                failed_count += 1
+    except Exception:
+        logger.exception('Broadcast SMTP connection failed')
+        failed_count = len(clean_recipients) - sent_count
+    finally:
+        try:
+            connection.close()
+        except Exception:
+            pass
+
+    logger.info(
+        'Admin broadcast email finished — subject="%s" sent=%d failed=%d',
+        subject, sent_count, failed_count,
+    )
+    return sent_count, failed_count
+

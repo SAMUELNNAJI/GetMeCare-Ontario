@@ -311,6 +311,9 @@
     <a href="{% url 'AdminApp:manage_users' %}" {% if request.resolver_match.url_name == 'manage_users' %}class="active"{% endif %}>
       <i class="fas fa-users"></i> All Users
     </a>
+    <a href="{% url 'AdminApp:broadcast_email' %}" {% if request.resolver_match.url_name == 'broadcast_email' %}class="active"{% endif %}>
+      <i class="fas fa-bullhorn"></i> Broadcast Email
+    </a>
     <div class="adm-nav-section">Content</div>
     <a href="{% url 'AdminApp:faq_list' %}" {% if request.resolver_match.url_name == 'faq_list' or request.resolver_match.url_name == 'faq_add' or request.resolver_match.url_name == 'faq_edit' %}class="active"{% endif %}>
       <i class="fas fa-question-circle"></i> FAQs

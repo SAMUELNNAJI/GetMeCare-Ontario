@@ -6,6 +6,7 @@ app_name = 'AdminApp'
 urlpatterns = [
     path('admin-panel/',                                      views.dashboard,          name='dashboard'),
     path('admin-panel/users/',                                views.manage_users,       name='manage_users'),
+    path('admin-panel/broadcast-email/',                      views.broadcast_email,    name='broadcast_email'),
     path('admin-panel/users/<int:user_id>/delete/',           views.delete_user,        name='delete_user'),
     path('admin-panel/users/send-whatsapp-reminders/',        views.send_whatsapp_reminders, name='send_whatsapp_reminders'),
     path('admin-panel/users/<int:user_id>/send-whatsapp-reminder/', views.send_single_whatsapp_reminder, name='send_single_whatsapp_reminder'),
