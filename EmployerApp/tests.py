@@ -147,9 +147,21 @@ class CareCoinsFlowTests(TestCase):
         self.emp_profile.refresh_from_db()
         self.assertEqual(self.emp_profile.care_coins, 1)
 
-        # Caregiver phone number is visible once unlocked
+        # Caregiver phone number remains hidden until caregiver replies in-app
+        prof_resp = self.client.get(reverse('caregiver_profile', kwargs={'pk': self.cg_profile.pk}))
+        self.assertNotContains(prof_resp, '613-555-0199')
+        room_resp = self.client.get(reverse('chat_room', kwargs={'conv_id': conv.pk}))
+        self.assertNotContains(room_resp, '613-555-0199')
+
+        # Once caregiver replies in-app, phone number is revealed
+        self.client.force_login(self.caregiver)
+        self.client.post(reverse('chat_send', kwargs={'conv_id': conv.pk}), {'body': 'Happy to help!'})
+
+        self.client.force_login(self.employer)
         prof_resp = self.client.get(reverse('caregiver_profile', kwargs={'pk': self.cg_profile.pk}))
         self.assertContains(prof_resp, '613-555-0199')
+        room_resp = self.client.get(reverse('chat_room', kwargs={'conv_id': conv.pk}))
+        self.assertContains(room_resp, '613-555-0199')
 
     def test_24_hour_auto_refund_rule(self):
         self.emp_profile.care_coins = 1

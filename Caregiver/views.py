@@ -331,6 +331,7 @@ def caregiver_profile(request, pk):
     rating_pct = int(round(float(rating_value) / 5 * 100))
 
     is_unlocked = False
+    phone_revealed = False
     care_coins = 0
     care_coin_packages = []
     if request.user.is_authenticated and request.user.is_employer:
@@ -338,18 +339,21 @@ def caregiver_profile(request, pk):
         from EmployerApp.care_coins import (
             get_care_coin_packages,
             is_caregiver_unlocked,
+            is_phone_revealed,
             process_expired_unlocks,
         )
         process_expired_unlocks(employer=request.user)
         emp_profile, _ = EmployerProfile.objects.get_or_create(user=request.user)
         care_coins = emp_profile.care_coins
         is_unlocked = is_caregiver_unlocked(request.user, profile.user)
+        phone_revealed = is_phone_revealed(request.user, profile.user)
         care_coin_packages = get_care_coin_packages()
 
     return render(request, 'Caregiver/caregiver-profile.html', {
         'profile': profile,
         'rating_pct': rating_pct,
         'is_unlocked': is_unlocked,
+        'is_phone_revealed': phone_revealed,
         'care_coins': care_coins,
         'care_coin_packages': care_coin_packages,
     })

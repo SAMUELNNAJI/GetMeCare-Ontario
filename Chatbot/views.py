@@ -637,12 +637,14 @@ def chat_room(request, conv_id):
     other = conv.other_participant(request.user)
 
     is_unlocked = True
+    is_phone_revealed = True
     unlock_obj = None
     care_coins = 0
     care_coin_packages = []
     other_caregiver_profile = None
 
     if request.user.is_employer and other.is_caregiver:
+        from Account.models import CaregiverUnlock
         from EmployerApp.care_coins import (
             get_active_unlock,
             get_care_coin_packages,
@@ -654,6 +656,9 @@ def chat_room(request, conv_id):
         care_coin_packages = get_care_coin_packages()
         unlock_obj = get_active_unlock(request.user, other)
         is_unlocked = unlock_obj is not None
+        is_phone_revealed = (
+            unlock_obj is not None and unlock_obj.status == CaregiverUnlock.STATUS_REPLIED
+        )
         other_caregiver_profile = getattr(other, 'caregiver_profile', None)
 
     # Interleave messages and proposals by created_at
@@ -677,6 +682,7 @@ def chat_room(request, conv_id):
         'other': other,
         'base_template': _chat_base(request.user),
         'is_unlocked': is_unlocked,
+        'is_phone_revealed': is_phone_revealed,
         'unlock_obj': unlock_obj,
         'care_coins': care_coins,
         'care_coin_packages': care_coin_packages,

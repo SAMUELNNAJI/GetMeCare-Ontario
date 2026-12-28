@@ -79,6 +79,12 @@ def is_caregiver_unlocked(employer: CustomUser, caregiver: CustomUser) -> bool:
     return get_active_unlock(employer, caregiver) is not None
 
 
+def is_phone_revealed(employer: CustomUser, caregiver: CustomUser) -> bool:
+    """True only after the unlocked caregiver has replied in-app (prevents grab-and-refund)."""
+    unlock = get_active_unlock(employer, caregiver)
+    return unlock is not None and unlock.status == CaregiverUnlock.STATUS_REPLIED
+
+
 def unlock_caregiver(
     employer: CustomUser,
     caregiver: CustomUser,

@@ -457,7 +457,7 @@
         {% endif %}
       </h2>
       <span><span class="cr-online-dot"></span>{{ other.get_role_display }}</span>
-      {% if request.user.is_employer and other.is_caregiver and is_unlocked and other.phone %}
+      {% if request.user.is_employer and other.is_caregiver and is_phone_revealed and other.phone %}
       <span style="margin-left:10px;font-size:.76rem;color:#1b7d4f;font-weight:700"><i class="fas fa-phone"></i> {{ other.phone }}</span>
       {% endif %}
     </div>
