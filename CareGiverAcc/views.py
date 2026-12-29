@@ -547,21 +547,45 @@ def documents(request):
 
         else:
             # Handle document upload
+            is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
             form = DocumentUploadForm(request.POST, request.FILES, uploaded_types=uploaded_types)
             if form.is_valid():
                 dt = form.cleaned_data['doc_type']
                 if dt in uploaded_types and dt != CaregiverDocument.DOC_OTHER:
-                    messages.error(
-                        request,
+                    err_msg = (
                         f'You have already uploaded a {dict(CaregiverDocument.DOC_TYPE_CHOICES)[dt]}. '
                         'Wait for admin review before re-uploading.'
                     )
+                    if is_ajax:
+                        from django.http import JsonResponse
+                        return JsonResponse({'ok': False, 'error': err_msg}, status=400)
+                    messages.error(request, err_msg)
                 else:
-                    doc = form.save(commit=False)
-                    doc.user = request.user
-                    doc.save()
-                    messages.success(request, f'{doc.get_doc_type_display()} uploaded successfully.')
+                    try:
+                        doc = form.save(commit=False)
+                        doc.user = request.user
+                        doc.save()
+                        ok_msg = f'{doc.get_doc_type_display()} uploaded successfully.'
+                        if is_ajax:
+                            from django.http import JsonResponse
+                            messages.success(request, ok_msg)
+                            return JsonResponse({'ok': True, 'message': ok_msg})
+                        messages.success(request, ok_msg)
+                    except Exception as exc:
+                        err_msg = f'Upload failed while saving file: {str(exc) or "Please try again."}'
+                        if is_ajax:
+                            from django.http import JsonResponse
+                            return JsonResponse({'ok': False, 'error': err_msg}, status=500)
+                        messages.error(request, err_msg)
                 return redirect('CareGiverAcc:documents')
+            else:
+                error_msg = '; '.join(
+                    str(e) for errors in form.errors.values() for e in errors
+                ) or 'Upload failed. Please check the file and try again.'
+                if is_ajax:
+                    from django.http import JsonResponse
+                    return JsonResponse({'ok': False, 'error': error_msg}, status=400)
+                messages.error(request, error_msg)
     else:
         form = DocumentUploadForm(uploaded_types=uploaded_types)
 
@@ -597,18 +621,34 @@ def reupload_document(request, doc_id):
         return redirect('CareGiverAcc:documents')
 
     if request.method == 'POST' and request.FILES.get('file'):
-        # Delete old file from storage
-        if doc.file:
-            doc.file.delete(save=False)
-        doc.file = request.FILES['file']
-        doc.status = CaregiverDocument.STATUS_PENDING
-        doc.note = ''
-        doc.reviewed_at = None
-        doc.save()
-        messages.success(
-            request,
-            f'{doc.get_doc_type_display()} re-uploaded successfully. It is now pending admin review.'
-        )
+        import os
+        from Account.forms import DocumentUploadForm
+        uploaded = request.FILES['file']
+        if uploaded.size > DocumentUploadForm.MAX_FILE_SIZE_BYTES:
+            messages.error(request, 'File size must be 10 MB or less.')
+            return redirect('CareGiverAcc:documents')
+        ext = os.path.splitext(uploaded.name or '')[1].lower()
+        if ext and ext not in DocumentUploadForm.ALLOWED_EXTENSIONS:
+            messages.error(
+                request,
+                'Unsupported file type. Please upload PDF, JPG, PNG, WEBP, HEIC, or DOC/DOCX.',
+            )
+            return redirect('CareGiverAcc:documents')
+        try:
+            # Delete old file from storage
+            if doc.file:
+                doc.file.delete(save=False)
+            doc.file = uploaded
+            doc.status = CaregiverDocument.STATUS_PENDING
+            doc.note = ''
+            doc.reviewed_at = None
+            doc.save()
+            messages.success(
+                request,
+                f'{doc.get_doc_type_display()} re-uploaded successfully. It is now pending admin review.'
+            )
+        except Exception as exc:
+            messages.error(request, f'Re-upload failed: {str(exc) or "Please try again."}')
     else:
         messages.error(request, 'No file was selected.')
 

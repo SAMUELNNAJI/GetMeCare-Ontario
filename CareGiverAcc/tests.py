@@ -1,8 +1,9 @@
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 
-from Account.models import CaregiverProfile
+from Account.models import CaregiverDocument, CaregiverProfile
 from GETMECARE.whatsapp import whatsapp_digits, whatsapp_link
 
 User = get_user_model()
@@ -135,6 +136,82 @@ class CaregiverPublicPageWhatsappTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertNotContains(res, 'https://wa.me/')
         self.assertNotContains(res, 'fa-whatsapp')
+
+
+class CaregiverDocumentUploadTests(TestCase):
+    def setUp(self):
+        self.caregiver = User.objects.create_user(
+            username='cg_docs',
+            password='pw12345!',
+            role=User.CAREGIVER,
+            first_name='Ada',
+        )
+        CaregiverProfile.objects.create(user=self.caregiver, status=CaregiverProfile.STATUS_PENDING)
+        self.url = reverse('CareGiverAcc:documents')
+
+    def test_ajax_upload_valid_document_returns_json_and_saves(self):
+        self.client.force_login(self.caregiver)
+        f = SimpleUploadedFile('psw.pdf', b'%PDF-1.4 sample', content_type='application/pdf')
+        res = self.client.post(
+            self.url,
+            {'doc_type': CaregiverDocument.DOC_PSW_CERT, 'file': f},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()['ok'])
+        self.assertTrue(
+            CaregiverDocument.objects.filter(
+                user=self.caregiver, doc_type=CaregiverDocument.DOC_PSW_CERT
+            ).exists()
+        )
+
+    def test_ajax_upload_unsupported_extension_returns_400_json(self):
+        self.client.force_login(self.caregiver)
+        f = SimpleUploadedFile('malware.exe', b'MZ...', content_type='application/octet-stream')
+        res = self.client.post(
+            self.url,
+            {'doc_type': CaregiverDocument.DOC_VSC, 'file': f},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(res.status_code, 400)
+        data = res.json()
+        self.assertFalse(data['ok'])
+        self.assertIn('Unsupported file type', data['error'])
+        self.assertFalse(
+            CaregiverDocument.objects.filter(
+                user=self.caregiver, doc_type=CaregiverDocument.DOC_VSC
+            ).exists()
+        )
+
+    def test_ajax_upload_oversized_file_returns_400_json(self):
+        self.client.force_login(self.caregiver)
+        big_file = SimpleUploadedFile('big.pdf', b'a' * (10 * 1024 * 1024 + 10), content_type='application/pdf')
+        res = self.client.post(
+            self.url,
+            {'doc_type': CaregiverDocument.DOC_VSC, 'file': big_file},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(res.json()['ok'])
+        self.assertIn('10 MB', res.json()['error'])
+
+    def test_reupload_rejected_document(self):
+        self.client.force_login(self.caregiver)
+        old_file = SimpleUploadedFile('old.pdf', b'%PDF-1.4 old', content_type='application/pdf')
+        doc = CaregiverDocument.objects.create(
+            user=self.caregiver,
+            doc_type=CaregiverDocument.DOC_GOVERNMENT_ID,
+            file=old_file,
+            status=CaregiverDocument.STATUS_REJECTED,
+        )
+        new_file = SimpleUploadedFile('new.png', b'pngdata', content_type='image/png')
+        res = self.client.post(
+            reverse('CareGiverAcc:reupload_document', args=[doc.pk]),
+            {'file': new_file},
+        )
+        self.assertRedirects(res, self.url)
+        doc.refresh_from_db()
+        self.assertEqual(doc.status, CaregiverDocument.STATUS_PENDING)
 
 
 

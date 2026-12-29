@@ -405,12 +405,30 @@ REQUIRED_DOC_TYPES = [
 
 
 class DocumentUploadForm(forms.ModelForm):
+    ALLOWED_EXTENSIONS = {'.pdf', '.jpg', '.jpeg', '.png', '.webp', '.doc', '.docx', '.heic'}
+    MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+
     class Meta:
         model = CaregiverDocument
         fields = ('doc_type', 'file')
         widgets = {
             'doc_type': forms.Select(attrs={'class': 'doc-type-select'}),
+            'file': forms.FileInput(attrs={'accept': '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.heic'}),
         }
+
+    def clean_file(self):
+        import os
+        f = self.cleaned_data.get('file')
+        if not f:
+            raise forms.ValidationError('Please select a file to upload.')
+        if f.size > self.MAX_FILE_SIZE_BYTES:
+            raise forms.ValidationError('File size must be 10 MB or less.')
+        ext = os.path.splitext(f.name or '')[1].lower()
+        if ext and ext not in self.ALLOWED_EXTENSIONS:
+            raise forms.ValidationError(
+                'Unsupported file type. Please upload PDF, JPG, PNG, WEBP, HEIC, or DOC/DOCX.'
+            )
+        return f
 
     def __init__(self, *args, uploaded_types=None, **kwargs):
         super().__init__(*args, **kwargs)

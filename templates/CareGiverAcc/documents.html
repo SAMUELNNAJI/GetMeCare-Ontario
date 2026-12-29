@@ -912,16 +912,17 @@ GetMeCare{% endblock %} {% block extra_head %}
       Upload each required document below. Already-uploaded types are hidden.
     </div>
     {% if has_remaining_types %}
-    <form method="post" enctype="multipart/form-data" id="doc-upload-form">
+    <form method="post" action="{% url 'CareGiverAcc:documents' %}" enctype="multipart/form-data" id="doc-upload-form">
       {% csrf_token %} {% for field in form %}
       <div class="form-group">
         <label for="{{ field.id_for_label }}">{{ field.label }}</label>
         {% if field.html_name == 'file' %} {# Hidden real input #} {{ field }}
-        {# Styled upload zone #}
-        <div
+        {# Styled upload zone (native label triggers file picker reliably on mobile & desktop) #}
+        <label
+          for="{{ field.id_for_label }}"
           class="upload-zone"
           id="upload-zone"
-          onclick="document.getElementById('{{ field.id_for_label }}').click()"
+          style="display:block"
         >
           <div class="upload-zone-icon">
             <i class="fas fa-cloud-arrow-up"></i>
@@ -934,7 +935,7 @@ GetMeCare{% endblock %} {% block extra_head %}
           <div class="upload-zone-filename" id="upload-filename">
             <i class="fas fa-file-check"></i><span id="fname-text"></span>
           </div>
-        </div>
+        </label>
         {% else %} {{ field }} {% endif %} {% if field.errors %}
         <div class="field-error">{{ field.errors|join:", " }}</div>
         {% endif %}
@@ -1145,6 +1146,10 @@ GetMeCare{% endblock %} {% block extra_head %}
           alert("Please select a file to upload.");
           return;
         }
+        if (input.files[0].size > 10 * 1024 * 1024) {
+          alert("File size must be 10 MB or less.");
+          return;
+        }
 
         var formData = new FormData(form);
         var xhr = new XMLHttpRequest();
@@ -1164,26 +1169,40 @@ GetMeCare{% endblock %} {% block extra_head %}
         });
 
         xhr.addEventListener("load", function () {
-          if (xhr.status === 200 || xhr.status === 302) {
-            // Success - redirect to refresh page
-            window.location.href = window.location.href;
-          } else {
-            // Error
-            progressDiv.classList.remove("active");
-            uploadBtn.disabled = false;
-            uploadBtn.innerHTML = '<i class="fas fa-cloud-arrow-up"></i> Upload Document';
-            alert("Upload failed. Please try again.");
+          var data = null;
+          try {
+            data = JSON.parse(xhr.responseText);
+          } catch (err) {
+            data = null;
           }
+
+          if (data && data.ok) {
+            window.location.href = window.location.href;
+            return;
+          }
+
+          if (!data && (xhr.status === 200 || xhr.status === 302)) {
+            window.location.href = window.location.href;
+            return;
+          }
+
+          progressDiv.classList.remove("active");
+          uploadBtn.disabled = false;
+          uploadBtn.innerHTML = '<i class="fas fa-cloud-arrow-up"></i> Upload Document';
+          var errMsg = (data && data.error)
+            ? data.error
+            : (xhr.status === 413 ? "File is too large. Maximum allowed size is 10 MB." : "Upload failed. Please try again.");
+          alert(errMsg);
         });
 
         xhr.addEventListener("error", function () {
           progressDiv.classList.remove("active");
           uploadBtn.disabled = false;
           uploadBtn.innerHTML = '<i class="fas fa-cloud-arrow-up"></i> Upload Document';
-          alert("Upload failed. Please try again.");
+          alert("Network error during upload. Please try again.");
         });
 
-        xhr.open("POST", form.action, true);
+        xhr.open("POST", form.getAttribute("action") || window.location.href, true);
         xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
         xhr.send(formData);
       });
