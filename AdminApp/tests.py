@@ -3,7 +3,7 @@ from django.test import TestCase
 
 from django.urls import reverse
 
-from Account.models import CustomUser, JobPosting
+from Account.models import CaregiverProfile, CustomUser, EmployerPayment, JobPosting
 
 
 class DeleteJobRequestTests(TestCase):
@@ -123,3 +123,59 @@ class BroadcastEmailTests(TestCase):
         )
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(len(mail.outbox), 0)
+
+
+class AdminAllPaymentsTests(TestCase):
+    def setUp(self):
+        from decimal import Decimal
+        from django.utils import timezone
+
+        self.admin = CustomUser.objects.create_user(
+            username='adm_pay',
+            email='admpay@example.com',
+            password='test-password-123',
+            is_staff=True,
+        )
+        self.employer = CustomUser.objects.create_user(
+            username='emp_pay',
+            email='emppay@example.com',
+            password='test-password-123',
+            role=CustomUser.EMPLOYER,
+        )
+        self.caregiver = CustomUser.objects.create_user(
+            username='cg_pay',
+            email='cgpay@example.com',
+            password='test-password-123',
+            role=CustomUser.CAREGIVER,
+        )
+        EmployerPayment.objects.create(
+            employer=self.employer,
+            payment_type=EmployerPayment.TYPE_ACTIVATION,
+            amount=Decimal('39.99'),
+            status=EmployerPayment.STATUS_COMPLETED,
+            payment_reference='ACT-1',
+            description='Activation Fee',
+        )
+        EmployerPayment.objects.create(
+            employer=self.employer,
+            payment_type=EmployerPayment.TYPE_CARE_COINS,
+            amount=Decimal('19.99'),
+            status=EmployerPayment.STATUS_COMPLETED,
+            payment_reference='COINS-1',
+            description='Family Choice Pack — 10 Care Coins',
+        )
+        CaregiverProfile.objects.create(
+            user=self.caregiver,
+            shift_access_paid_at=timezone.now(),
+            shift_access_payment_reference='CG-REG-1',
+        )
+
+    def test_all_payments_shows_activation_care_coins_and_caregiver_fees(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse('AdminApp:employer_payments'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'ACT-1')
+        self.assertContains(resp, 'COINS-1')
+        self.assertContains(resp, 'CG-REG-1')
+        self.assertContains(resp, 'Care Coins')
+        self.assertContains(resp, 'Shift Access')

@@ -6,8 +6,6 @@ app_name = 'EmployerApp'
 urlpatterns = [
     path('employer/',
           views.dashboard,          name='dashboard'),
-    path('employer/shifts/',
-          views.my_shifts,          name='my_shifts'),
     path('employer/shifts/<int:shift_id>/review/', views.submit_caregiver_review, name='submit_caregiver_review'),
     path('employer/payments/',
            views.payment_history,    name='payment_history'),
@@ -38,14 +36,6 @@ urlpatterns = [
             views.payment_checkout,  name='payment_checkout'),
     path('employer/checkout/<int:shift_pk>/confirm/',
             views.confirm_payment,   name='confirm_payment'),
-
-    # Disputes
-    path('employer/disputes/',
-                  views.my_disputes,
-          name='my_disputes'),
-    path('employer/disputes/submit/',
-                 views.submit_dispute,
-                 name='submit_dispute'),
 
     # Admin shift-log console
     path('employer/admin/shift-log/',

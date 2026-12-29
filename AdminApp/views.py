@@ -866,7 +866,7 @@ def serve_document(request, doc_id):
 
 @admin_required
 def employer_payments(request):
-    """Admin view — employer payments and caregiver Shift Access registrations."""
+    """Admin view — all platform payments (employer activation, Care Coins, shift bookings, and caregiver Shift Access)."""
     from decimal import Decimal as D
 
     # Mark all unseen payments as seen now that the admin is viewing this page
@@ -884,6 +884,8 @@ def employer_payments(request):
 
     if tab == 'activation':
         display_payments = all_payments.filter(payment_type=EmployerPayment.TYPE_ACTIVATION)
+    elif tab == 'care_coins':
+        display_payments = all_payments.filter(payment_type=EmployerPayment.TYPE_CARE_COINS)
     elif tab == 'booking':
         display_payments = all_payments.filter(payment_type=EmployerPayment.TYPE_BOOKING)
     elif tab == 'caregiver':
@@ -895,15 +897,63 @@ def employer_payments(request):
         payment_type=EmployerPayment.TYPE_ACTIVATION,
         status=EmployerPayment.STATUS_COMPLETED,
     )
+    total_care_coins = all_payments.filter(
+        payment_type=EmployerPayment.TYPE_CARE_COINS,
+        status=EmployerPayment.STATUS_COMPLETED,
+    )
     total_booking = all_payments.filter(
         payment_type=EmployerPayment.TYPE_BOOKING,
         status=EmployerPayment.STATUS_COMPLETED,
     )
 
-    sum_activation = sum(p.amount for p in total_activation) or D('0')
-    sum_booking    = sum(p.amount for p in total_booking)    or D('0')
-    sum_caregiver = D(str(CaregiverProfile.SHIFT_ACCESS_FEE)) * caregiver_registrations.count()
-    sum_total      = sum_activation + sum_booking + sum_caregiver
+    sum_activation = sum((p.amount for p in total_activation), D('0'))
+    sum_care_coins = sum((p.amount for p in total_care_coins), D('0'))
+    sum_booking    = sum((p.amount for p in total_booking), D('0'))
+    sum_caregiver  = D(str(CaregiverProfile.SHIFT_ACCESS_FEE)) * caregiver_registrations.count()
+    sum_total      = sum_activation + sum_care_coins + sum_booking + sum_caregiver
+
+    # Unified list for "All Payments" tab (employer payments + caregiver registrations)
+    all_fee_rows = []
+    if tab == 'all':
+        for p in all_payments:
+            if p.payment_type == EmployerPayment.TYPE_ACTIVATION:
+                badge_class, badge_icon, type_label = 'badge-blue', 'fa-bolt', 'Activation'
+            elif p.payment_type == EmployerPayment.TYPE_CARE_COINS:
+                badge_class, badge_icon, type_label = 'badge-orange', 'fa-coins', 'Care Coins'
+            else:
+                badge_class, badge_icon, type_label = 'badge-green', 'fa-calendar-check', 'Booking'
+            all_fee_rows.append({
+                'pk': p.pk,
+                'paid_at': p.paid_at,
+                'payer_name': p.employer.get_full_name() or p.employer.username,
+                'payer_email': p.employer.email,
+                'payer_role': 'Employer',
+                'badge_class': badge_class,
+                'badge_icon': badge_icon,
+                'type_label': type_label,
+                'description': p.description or '—',
+                'shift': p.shift,
+                'amount': p.amount,
+                'status': p.status,
+                'reference': p.payment_reference or '—',
+            })
+        for cg in caregiver_registrations:
+            all_fee_rows.append({
+                'pk': f'CG-{cg.pk}',
+                'paid_at': cg.shift_access_paid_at,
+                'payer_name': cg.user.get_full_name() or cg.user.username,
+                'payer_email': cg.user.email,
+                'payer_role': 'Caregiver',
+                'badge_class': 'badge-purple',
+                'badge_icon': 'fa-user-nurse',
+                'type_label': 'Shift Access',
+                'description': 'Caregiver Shift Access Registration Fee',
+                'shift': None,
+                'amount': D(str(CaregiverProfile.SHIFT_ACCESS_FEE)),
+                'status': 'completed',
+                'reference': cg.shift_access_payment_reference or '—',
+            })
+        all_fee_rows.sort(key=lambda r: r['paid_at'], reverse=True)
 
     active_employers = EmployerProfile.objects.filter(is_active=True).count()
 
@@ -911,7 +961,9 @@ def employer_payments(request):
     ctx.update({
         'tab':              tab,
         'display_payments': display_payments,
+        'all_fee_rows':     all_fee_rows,
         'sum_activation':   sum_activation,
+        'sum_care_coins':   sum_care_coins,
         'sum_booking':      sum_booking,
         'sum_caregiver':    sum_caregiver,
         'sum_total':        sum_total,

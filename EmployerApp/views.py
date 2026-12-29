@@ -246,21 +246,10 @@ def dashboard(request):
 
 @employer_required
 @employer_moderation_check
-def my_shifts(request):
-    shifts = Shift.objects.filter(
-        employer=request.user
-    ).select_related('caregiver', 'review').order_by('-start_date', '-created_at')
-    ctx = _employer_ctx(request.user)
-    ctx['shifts'] = shifts
-    return render(request, 'EmployerApp/my-shifts.html', ctx)
-
-
-@employer_required
-@employer_moderation_check
 def submit_caregiver_review(request, shift_id):
     """Create or update the employer's review for one completed shift."""
     if request.method != 'POST':
-        return redirect('EmployerApp:my_shifts')
+        return redirect('EmployerApp:dashboard')
     shift = get_object_or_404(
         Shift, pk=shift_id, employer=request.user, status=Shift.STATUS_COMPLETED,
     )
@@ -270,7 +259,7 @@ def submit_caregiver_review(request, shift_id):
             raise ValueError
     except (TypeError, ValueError):
         messages.error(request, 'Please choose a star rating from 1 to 5.')
-        return redirect('EmployerApp:my_shifts')
+        return redirect('EmployerApp:dashboard')
     review, created = CaregiverReview.objects.get_or_create(
         shift=shift,
         defaults={
@@ -284,7 +273,7 @@ def submit_caregiver_review(request, shift_id):
         review.full_clean()
         review.save(update_fields=['rating', 'comment', 'updated_at'])
     messages.success(request, 'Thanks — your verified rating has been saved.')
-    return redirect('EmployerApp:my_shifts')
+    return redirect('EmployerApp:dashboard')
 
 
 @employer_required
@@ -899,7 +888,7 @@ def stripe_booking_checkout(request, shift_pk):
 
     if total_charge <= 0:
         messages.error(request, 'This booking has no amount due.')
-        return redirect('EmployerApp:my_shifts')
+        return redirect('EmployerApp:dashboard')
 
     reference = stripe_payments.generate_reference('BOOK')
     try:
@@ -953,14 +942,14 @@ def stripe_booking_callback(request, shift_pk):
 
     if not session_id:
         messages.error(request, 'Payment reference not found. Please contact support.')
-        return redirect('EmployerApp:my_shifts')
+        return redirect('EmployerApp:dashboard')
 
     try:
         result = stripe_payments.verify_payment(session_id)
     except Exception:
         logger.exception('Stripe booking verify failed: session=%s', session_id)
         messages.error(request, 'Could not verify payment. Please contact support.')
-        return redirect('EmployerApp:my_shifts')
+        return redirect('EmployerApp:dashboard')
 
     if result['status'] != 'success':
         messages.error(
@@ -993,7 +982,7 @@ def stripe_booking_callback(request, shift_pk):
         f'on {shift.start_date.strftime("%b %d, %Y")} is booked. '
         f'The caregiver has been notified.',
     )
-    return redirect('EmployerApp:my_shifts')
+    return redirect('EmployerApp:dashboard')
 
 
 # Keep the old confirm_payment view as a graceful fallback for any stale links.
@@ -1003,86 +992,6 @@ def stripe_booking_callback(request, shift_pk):
 def confirm_payment(request, shift_pk):
     """Legacy endpoint — redirects to checkout if accessed directly."""
     return redirect('EmployerApp:payment_checkout', shift_pk=shift_pk)
-
-
-# ──────────────────────────────────────────────────────────────
-# Dispute views
-# ──────────────────────────────────────────────────────────────
-
-@employer_required
-@employer_moderation_check
-def submit_dispute(request):
-    """POST — employer raises a dispute from the modal form."""
-    if request.method != 'POST':
-        return redirect('EmployerApp:my_disputes')
-
-    form = DisputeForm(request.user, data=request.POST)
-    if not form.is_valid():
-        for field, errors in form.errors.items():
-            for error in errors:
-                messages.error(request, f'{field}: {error}')
-        return redirect(request.META.get('HTTP_REFERER', 'EmployerApp:payment_history'))
-
-    cleaned = form.cleaned
-    dispute = Dispute.objects.create(
-        employer    = request.user,
-        caregiver   = cleaned['caregiver'],
-        shift       = cleaned.get('_shift'),
-        payment     = cleaned.get('_payment'),
-        category    = cleaned['category'],
-        description = cleaned['description'],
-        status      = Dispute.STATUS_OPEN,
-    )
-
-    # Notify admin of the new complaint. Delivery channels are deliberately
-    # independent: an email outage must not suppress the WhatsApp escalation.
-    try:
-        send_dispute_submitted_admin_email(dispute)
-    except Exception:
-        logger.exception('Dispute submitted email failed for employer %s', request.user.pk)
-    try:
-        notify_admin(
-            '⚠️ SHIFT DISPUTE #' + str(dispute.pk) + '\n'
-            'Employer: ' + request.user.get_full_name() + '\n'
-            'Caregiver: ' + dispute.caregiver.get_full_name() + '\n'
-            'Category: ' + dispute.get_category_display() + '\n'
-            'Details: ' + dispute.description[:500],
-            event='shift_dispute_created',
-            payload={'dispute_id': dispute.pk, 'employer_id': request.user.pk},
-        )
-    except Exception:
-        logger.exception('Dispute WhatsApp alert failed for employer %s', request.user.pk)
-
-    messages.success(
-        request,
-        'Your dispute has been submitted. Our team will review it and respond within 2 business days.',
-    )
-    return redirect(request.META.get('HTTP_REFERER', 'EmployerApp:my_disputes'))
-def my_disputes(request):
-    """Display a list of all disputes raised by the current employer.
-
-    Each dispute is shown with its status, category, summary description,
-    and the caregiver it was filed against.
-    """
-    disputes = Dispute.objects.filter(employer=request.user).select_related(
-        'caregiver', 'shift', 'payment'
-    ).order_by('-created_at')
-
-    ctx = _employer_ctx(request.user)
-    ctx.update({
-        'disputes': disputes,
-        'open_count': disputes.filter(status=Dispute.STATUS_OPEN).count(),
-        'under_review_count': disputes.filter(
-            status=Dispute.STATUS_UNDER_REVIEW
-        ).count(),
-        'resolved_count': disputes.filter(
-            status=Dispute.STATUS_RESOLVED
-        ).count(),
-        'dismissed_count': disputes.filter(
-            status=Dispute.STATUS_DISMISSED
-        ).count(),
-    })
-    return render(request, 'EmployerApp/my-disputes.html', ctx)
 
 
 @employer_required

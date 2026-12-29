@@ -994,7 +994,7 @@
       <nav
         class="ep-nav"
         id="ep-nav"
-        data-url="{% url 'EmployerApp:dashboard' %}_{% url 'browse' %}_{% url 'EmployerApp:my_jobs' %}_{% url 'EmployerApp:my_shifts' %}_{% url 'EmployerApp:payment_history' %}"
+        data-url="{% url 'EmployerApp:dashboard' %}_{% url 'browse' %}_{% url 'EmployerApp:my_jobs' %}_{% url 'EmployerApp:care_coins_wallet' %}_{% url 'EmployerApp:payment_history' %}"
       >
         <div class="ep-nav-section">Overview</div>
         <a href="{% url 'EmployerApp:dashboard' %}" data-nav="dashboard"
@@ -1010,7 +1010,6 @@
         <a class="ep-nav-lock" title="Account restricted"><i class="fas fa-lock"></i> Find a Caregiver</a>
         <a class="ep-nav-lock" title="Account restricted"><i class="fas fa-lock"></i> Post a Job</a>
         <a class="ep-nav-lock" title="Account restricted"><i class="fas fa-lock"></i> My Jobs</a>
-        <a class="ep-nav-lock" title="Account restricted"><i class="fas fa-lock"></i> My Shifts</a>
         <a class="ep-nav-lock" title="Account restricted"><i class="fas fa-lock"></i> Payment History</a>
         <a class="ep-nav-lock" title="Account restricted"><i class="fas fa-lock"></i> Messages</a>
         {% else %}
@@ -1029,10 +1028,7 @@
         <a href="{% url 'EmployerApp:my_jobs' %}" data-nav="my_jobs"
           ><i class="fas fa-list-ul"></i> My Jobs</a
         >
-        <div class="ep-nav-section">Shifts &amp; Payments</div>
-        <a href="{% url 'EmployerApp:my_shifts' %}" data-nav="my_shifts"
-          ><i class="fas fa-calendar-alt"></i> My Shifts</a
-        >
+        <div class="ep-nav-section">Care Coins &amp; Payments</div>
         <a
           href="{% url 'EmployerApp:care_coins_wallet' %}"
           data-nav="care_coins_wallet"
@@ -1042,11 +1038,6 @@
           href="{% url 'EmployerApp:payment_history' %}"
           data-nav="payment_history"
           ><i class="fas fa-receipt"></i> Payment History{% if unseen_payments %}<span style="margin-left:6px;background:#e04040;color:#fff;border-radius:20px;padding:1px 7px;font-size:.65rem;font-weight:700;vertical-align:middle">{{ unseen_payments }}</span>{% endif %}</a
-        >
-        <a
-          href="{% url 'EmployerApp:my_disputes' %}"
-          data-nav="my_disputes"
-          ><i class="fas fa-flag" style="color:#e05252"></i> My Disputes</a
         >
         <div class="ep-nav-section">Messaging</div>
         <a href="{% url 'chat_list' %}" data-nav="chat_list"

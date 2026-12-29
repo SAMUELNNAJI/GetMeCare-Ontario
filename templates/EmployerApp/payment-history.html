@@ -164,19 +164,7 @@
             <td style="font-size:.72rem;color:#aaa;font-family:monospace;word-break:break-all;max-width:180px">
               {{ payment.payment_reference|default:"—" }}
             </td>
-            <td style="white-space:nowrap">
-              {% if payment.payment_type == 'booking' and payment.shift %}
-              <button type="button"
-                class="dispute-trigger ep-btn ep-btn-ghost"
-                style="font-size:.75rem;padding:5px 10px;color:#c62828;border-color:#f5c6c6"
-                data-shift-pk="{{ payment.shift.pk }}"
-                data-payment-pk="{{ payment.pk }}"
-                data-caregiver="{{ payment.shift.caregiver.get_full_name }}"
-                data-shift-date="{{ payment.shift.start_date|date:'M d, Y' }}">
-                <i class="fas fa-flag"></i> Dispute
-              </button>
-              {% endif %}
-            </td>
+            <td style="white-space:nowrap"></td>
           </tr>
           {% empty %}
           <tr>

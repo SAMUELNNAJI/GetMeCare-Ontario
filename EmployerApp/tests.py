@@ -280,3 +280,29 @@ class HomepageAndHowItWorksCopyTests(TestCase):
         self.assertContains(resp, 'Care Coins')
         self.assertNotContains(resp, '$39 CAD admin vetting fee')
         self.assertNotContains(resp, '85% goes directly to your caregiver')
+
+
+class RemovedShiftsAndDisputesTests(TestCase):
+    def setUp(self):
+        self.employer = CustomUser.objects.create_user(
+            username='emp_nodisp',
+            email='empnodisp@example.com',
+            password='Password123!',
+            role=CustomUser.EMPLOYER,
+        )
+        EmployerProfile.objects.create(user=self.employer)
+
+    def test_dashboard_does_not_show_my_shifts_or_disputes(self):
+        self.client.force_login(self.employer)
+        resp = self.client.get(reverse('EmployerApp:dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'My Shifts')
+        self.assertNotContains(resp, 'My Disputes')
+        self.assertNotContains(resp, 'Dispute a Shift')
+        self.assertNotContains(resp, 'disputeShiftCard')
+
+    def test_shifts_and_disputes_urls_removed(self):
+        self.client.force_login(self.employer)
+        self.assertEqual(self.client.get('/employer/shifts/').status_code, 404)
+        self.assertEqual(self.client.get('/employer/disputes/').status_code, 404)
+        self.assertEqual(self.client.post('/employer/disputes/submit/').status_code, 404)

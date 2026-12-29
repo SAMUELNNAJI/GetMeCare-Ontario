@@ -1,5 +1,5 @@
 {% extends "AdminApp/base_admin.html" %}
-{% block title %}Employer Payments — Admin{% endblock %}
+{% block title %}All Payments — Admin{% endblock %}
 
 {% block content %}
 <!-- Header -->
@@ -7,11 +7,11 @@
   <h1 class="adm-page-title" style="margin-bottom:6px">
     <i class="fas fa-credit-card" style="color:#1b7d4f;margin-right:8px"></i>Payments
   </h1>
-  <p style="font-size:.85rem;color:#888">Employer payments and caregiver Shift Access registration payments.</p>
+  <p style="font-size:.85rem;color:#888">All platform payments — employer activation fees, Care Coins packs, shift bookings, and caregiver Shift Access registrations.</p>
 </div>
 
 <!-- Summary cards -->
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:22px">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:22px">
   <div class="adm-card">
     <div class="adm-card-pad" style="display:flex;align-items:center;gap:14px">
       <div style="width:46px;height:46px;border-radius:12px;background:#e8f0fe;display:flex;align-items:center;justify-content:center;flex-shrink:0">
@@ -20,6 +20,17 @@
       <div>
         <div style="font-size:1.4rem;font-weight:800;color:#1a1a1a">${{ sum_activation|floatformat:2 }}</div>
         <div style="font-size:.73rem;color:#888;margin-top:1px">Activation Fees</div>
+      </div>
+    </div>
+  </div>
+  <div class="adm-card">
+    <div class="adm-card-pad" style="display:flex;align-items:center;gap:14px">
+      <div style="width:46px;height:46px;border-radius:12px;background:#fff3e0;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+        <i class="fas fa-coins" style="color:#d97706;font-size:1.1rem"></i>
+      </div>
+      <div>
+        <div style="font-size:1.4rem;font-weight:800;color:#1a1a1a">${{ sum_care_coins|floatformat:2 }}</div>
+        <div style="font-size:.73rem;color:#888;margin-top:1px">Care Coins Packs</div>
       </div>
     </div>
   </div>
@@ -76,6 +87,11 @@
             {% if tab == 'all' %}background:#1b3a2d;color:#fff{% else %}background:#fff;color:#555;border:1px solid #dde2d8{% endif %}">
     All Payments
   </a>
+  <a href="?tab=care_coins"
+     style="padding:7px 18px;border-radius:20px;font-size:.8rem;font-weight:600;text-decoration:none;
+            {% if tab == 'care_coins' %}background:#d97706;color:#fff{% else %}background:#fff;color:#555;border:1px solid #dde2d8{% endif %}">
+    <i class="fas fa-coins" style="margin-right:4px"></i>Care Coins
+  </a>
   <a href="?tab=activation"
      style="padding:7px 18px;border-radius:20px;font-size:.8rem;font-weight:600;text-decoration:none;
             {% if tab == 'activation' %}background:#1a56c4;color:#fff{% else %}background:#fff;color:#555;border:1px solid #dde2d8{% endif %}">
@@ -93,7 +109,83 @@
   </a>
 </div>
 
-{% if tab == 'caregiver' %}
+{% if tab == 'all' %}
+<!-- Unified All Payments table (employer + caregiver fees) -->
+<div class="adm-card">
+  <div class="adm-card-pad">
+    <div class="scroll-table-wrap">
+      <table class="adm-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Date & Time</th>
+            <th>User</th>
+            <th>Type</th>
+            <th>Description</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Reference</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in all_fee_rows %}
+          <tr>
+            <td style="color:#aaa;font-size:.78rem">{{ row.pk }}</td>
+            <td style="white-space:nowrap;font-size:.82rem">
+              {{ row.paid_at|date:"M d, Y" }}<br>
+              <span style="color:#aaa;font-size:.72rem">{{ row.paid_at|time:"g:i A" }}</span>
+            </td>
+            <td>
+              <div style="font-weight:600;font-size:.85rem">
+                {{ row.payer_name }}
+                <span style="font-size:.68rem;font-weight:600;color:#667;background:#f0f2ee;padding:1px 6px;border-radius:10px;margin-left:4px">{{ row.payer_role }}</span>
+              </div>
+              <div style="font-size:.72rem;color:#aaa">{{ row.payer_email }}</div>
+            </td>
+            <td>
+              <span class="badge {{ row.badge_class }}"><i class="fas {{ row.badge_icon }}" style="margin-right:3px"></i>{{ row.type_label }}</span>
+            </td>
+            <td style="font-size:.82rem;color:#555;max-width:240px">
+              {{ row.description }}
+              {% if row.shift %}
+                <div style="margin-top:2px">
+                  <span style="font-size:.72rem;color:#1b7d4f;font-weight:600">
+                    <i class="fas fa-link"></i> Shift #{{ row.shift.pk }}
+                    — {{ row.shift.caregiver.get_full_name }}
+                  </span>
+                </div>
+              {% endif %}
+            </td>
+            <td style="font-weight:700;font-size:.92rem;color:#1a1a1a;white-space:nowrap">
+              ${{ row.amount|floatformat:2 }}
+            </td>
+            <td>
+              {% if row.status == 'completed' %}
+                <span class="badge badge-green">Completed</span>
+              {% elif row.status == 'failed' %}
+                <span class="badge badge-red">Failed</span>
+              {% elif row.status == 'refunded' %}
+                <span class="badge badge-orange">Refunded</span>
+              {% endif %}
+            </td>
+            <td style="font-size:.72rem;color:#aaa;font-family:monospace;word-break:break-all;max-width:160px">
+              {{ row.reference }}
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="8" style="text-align:center;padding:36px 0;color:#bbb">
+              <i class="fas fa-credit-card" style="font-size:1.8rem;display:block;margin-bottom:10px;color:#ddd"></i>
+              No payments found.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% elif tab == 'caregiver' %}
 <div class="adm-card">
   <div class="adm-card-pad">
     <div class="scroll-table-wrap">
@@ -121,7 +213,7 @@
   </div>
 </div>
 {% else %}
-<!-- Payments table -->
+<!-- Filtered Employer Payments table -->
 <div class="adm-card">
   <div class="adm-card-pad">
     <div class="scroll-table-wrap">
@@ -155,6 +247,8 @@
             <td>
               {% if payment.payment_type == 'activation' %}
                 <span class="badge badge-blue"><i class="fas fa-bolt" style="margin-right:3px"></i>Activation</span>
+              {% elif payment.payment_type == 'care_coins' %}
+                <span class="badge badge-orange"><i class="fas fa-coins" style="margin-right:3px"></i>Care Coins</span>
               {% else %}
                 <span class="badge badge-green"><i class="fas fa-calendar-check" style="margin-right:3px"></i>Booking</span>
               {% endif %}
